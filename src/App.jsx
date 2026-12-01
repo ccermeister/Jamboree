@@ -11,22 +11,26 @@ import {
 import { formatPHP, numberToWordsPHP } from './lib/utils';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import CashAdvanceManagement from './components/CashAdvanceManagement';
+import ContingentEditModal from './components/ContingentEditModal';
+import ExternalFundsManagement from './components/ExternalFundsManagement';
 import {
+  archiveRegistrationGroup,
   loadJamboreeData,
   registerContingent,
   resetJamboreeRecords,
   saveJamboreeStatus,
   saveRegistrationRates,
   saveTokenCategory,
+  updateRegistrationGroup,
   writeAuditLog,
 } from './lib/jamboreeRepository';
 
 const INITIAL_SETTINGS = {
-  jamboreeName: '2026 Agusan Council Joint Scouting Jamboree',
+  jamboreeName: '2026 Council-wide Scouts Jamboree',
   theme: 'Scouts: Building Resilient & Green Communities',
-  venue: 'Camp Doña Rosario, Bancasi, Butuan City',
-  startDate: '2026-11-20',
-  endDate: '2026-11-24',
+  venue: 'BSP Campsite, Brgy. Alubijid, Buenavista, Agusan del Norte',
+  startDate: '2026-12-19',
+  endDate: '2026-12-23',
   status: 'Active', // Draft | Active | Closed | Archived
 };
 
@@ -81,6 +85,10 @@ export default function App() {
   const [rateForm, setRateForm] = useState(INITIAL_RATES);
   const [groups, setGroups] = useState(INITIAL_GROUPS);
   const [participants, setParticipants] = useState(INITIAL_PARTICIPANTS);
+  const [registrationCollections, setRegistrationCollections] = useState(0);
+  const [externalFunds, setExternalFunds] = useState([]);
+  const [participantHistory, setParticipantHistory] = useState([]);
+  const [nextGroupNumber, setNextGroupNumber] = useState(1);
   const [crvs, setCrvs] = useState(INITIAL_CRVS);
   const [donations, setDonations] = useState(INITIAL_DONATIONS);
   const [tokens, setTokens] = useState(INITIAL_TOKENS);
@@ -93,13 +101,16 @@ export default function App() {
   const [cashAdvanceReimbursements, setCashAdvanceReimbursements] = useState([]);
   const [cashAdvanceHistory, setCashAdvanceHistory] = useState([]);
   const [auditLogs, setAuditLogs] = useState([
-    { id: 1, timestamp: '2026-11-14 08:30:12', actor: 'System Administrator', action: 'SYSTEM_INIT', details: 'Initialized 2026 Agusan Council Joint Scouting Jamboree workspace' },
+    { id: 1, timestamp: '2026-11-14 08:30:12', actor: 'System Administrator', action: 'SYSTEM_INIT', details: 'Initialized 2026 Council-wide Scouts Jamboree workspace' },
   ]);
 
   // Modals & Interactive States
   const [selectedCrv, setSelectedCrv] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('All');
+  const [editingGroup, setEditingGroup] = useState(null);
+  const [groupEditBusy, setGroupEditBusy] = useState(false);
+  const [archivingGroupId, setArchivingGroupId] = useState('');
 
   // Registration Form
   const [regForm, setRegForm] = useState({
@@ -110,6 +121,7 @@ export default function App() {
     roster: [{ rowId: 1, fullName: '', age: '', sex: 'Male', category: 'Boy Scouts' }],
   });
   const [registrationConfirmation, setRegistrationConfirmation] = useState(null);
+  const [registrationBusy, setRegistrationBusy] = useState(false);
   const [expandedGroupId, setExpandedGroupId] = useState(null);
   const [importNotice, setImportNotice] = useState('');
   const rosterFileInput = useRef(null);
@@ -130,6 +142,10 @@ export default function App() {
     setRateForm(data.rates);
     setGroups(data.groups);
     setParticipants(data.participants);
+    setRegistrationCollections(data.registrationCollections);
+    setExternalFunds(data.externalFunds);
+    setParticipantHistory(data.participantHistory);
+    setNextGroupNumber(data.nextGroupNumber);
     setCrvs(data.crvs);
     setDonations(data.donations);
     setTokens(data.tokens);
@@ -199,7 +215,7 @@ export default function App() {
     setWorkspaceError('');
     supabase
       .from('user_profiles')
-      .select('id, full_name, email, role, is_active')
+      .select('id, full_name, email, role, is_active, can_self_approve_cash_advances')
       .eq('id', session.user.id)
       .maybeSingle()
       .then(async ({ data, error }) => {
@@ -254,7 +270,7 @@ export default function App() {
     if (activeRole !== 'System Administrator') {
       return notify('Only System Administrator can reset system records.', 'error');
     }
-    if (!window.confirm('Clear all registered scouts, cash advances, liquidations, donations, CRVs, tokens, and reset account balances to zero?')) {
+    if (!window.confirm('Clear all registered scouts, cash advances, liquidations, donations, external funds, CRVs, tokens, and reset account balances to zero?')) {
       return;
     }
 
@@ -278,12 +294,26 @@ export default function App() {
   // KPIs
   const metrics = useMemo(() => {
     const totalExpected = participants.reduce((s, p) => s + p.feeSnapshot, 0);
-    const totalCollected = participants.reduce((s, p) => s + p.paidAmount, 0);
+    const totalCollected = registrationCollections;
+    const outstanding = participants.reduce(
+      (sum, participant) => sum + Math.max(participant.feeSnapshot - participant.paidAmount, 0),
+      0,
+    );
     const totalDonations = donations.reduce((s, d) => s + d.amount, 0);
     const totalCash = accounts.reduce((s, a) => s + a.balance, 0);
     const releasedAdvances = advances
       .filter((a) => ['Approved', 'Released', 'Partially Liquidated', 'Fully Liquidated'].includes(a.status))
       .reduce((s, a) => s + a.amount, 0);
+    const activeExternalFunds = externalFunds.filter((fund) => fund.status === 'active');
+    const totalCouncilFunds = activeExternalFunds
+      .filter((fund) => fund.fundType === 'Council Funds')
+      .reduce((sum, fund) => sum + fund.amount, 0);
+    const totalExternalDonationFunds = activeExternalFunds
+      .filter((fund) => fund.fundType === 'Donation Funds')
+      .reduce((sum, fund) => sum + fund.amount, 0);
+    const verifiedCashAdvanceExpenses = cashAdvanceTransactions
+      .filter((transaction) => transaction.type === 'Verified Expense')
+      .reduce((sum, transaction) => sum + transaction.amount, 0);
     const totalScouts = participants.filter((participant) => participant.category !== 'Unit Leader').length;
     const totalLeaders = participants.length - totalScouts;
     return {
@@ -292,12 +322,16 @@ export default function App() {
       totalLeaders,
       totalExpected,
       totalCollected,
-      outstanding: totalExpected - totalCollected,
+      outstanding,
       totalDonations,
+      totalCouncilFunds,
+      totalExternalDonationFunds,
       totalCash,
       releasedAdvances,
+      cashAvailable: totalCollected + totalCouncilFunds + totalExternalDonationFunds - verifiedCashAdvanceExpenses,
+      verifiedCashAdvanceExpenses,
     };
-  }, [participants, donations, accounts, advances]);
+  }, [participants, registrationCollections, donations, externalFunds, accounts, advances, cashAdvanceTransactions]);
 
   // Register a contingent and its roster together.
   const handleRegisterContingent = (event) => {
@@ -320,7 +354,7 @@ export default function App() {
     }
 
     const regDate = new Date().toISOString().slice(0, 10);
-    const groupNumber = groups.length + 1;
+    const groupNumber = nextGroupNumber;
     const group = {
       id: `GRP-${String(groupNumber).padStart(3, '0')}`,
       refNo: `AGU-${String(groupNumber).padStart(3, '0')}`,
@@ -332,7 +366,7 @@ export default function App() {
       personnel: activeRole,
     };
     const newParticipants = regForm.roster.map((member, index) => ({
-      id: `BSP-AG-${String(participants.length + index + 1).padStart(4, '0')}`,
+      id: `${group.refNo}-${String(index + 1).padStart(4, '0')}`,
       groupId: group.id,
       fullName: member.fullName.trim(),
       sex: member.sex,
@@ -347,7 +381,7 @@ export default function App() {
       paidAmount: 0,
     }));
 
-    const duplicateMatches = participants.filter((participant) =>
+    const duplicateMatches = participantHistory.filter((participant) =>
       newParticipants.some((member) =>
         participant.fullName.toLowerCase().trim() === member.fullName.toLowerCase().trim()
       )
@@ -360,7 +394,7 @@ export default function App() {
   };
 
   const confirmContingentRegistration = async () => {
-    if (!registrationConfirmation) return;
+    if (!registrationConfirmation || registrationBusy) return;
     if (isLocked) {
       setRegistrationConfirmation(null);
       return notify('Jamboree is Archived. Transactions are locked.', 'error');
@@ -371,6 +405,7 @@ export default function App() {
       return notify('Enter the contingent bank reference number before confirming.', 'error');
     }
 
+    setRegistrationBusy(true);
     try {
       const createdGroup = await registerContingent({
         division: group.division,
@@ -379,7 +414,6 @@ export default function App() {
         bankReference: group.bankReference,
         participants: newParticipants,
       });
-      await refreshWorkspace();
       setRegistrationConfirmation(null);
       setRegForm({
         division: '',
@@ -392,10 +426,73 @@ export default function App() {
       const totalPaid = Number(createdGroup.total_paid);
       await logAudit('REGISTER_CONTINGENT', `Registered ${createdGroup.group_ref_no} (${group.school}) with ${newParticipants.length} participants`);
       await logAudit('REGISTRATION_PAYMENT', `Recorded ${formatPHP(totalPaid)} as paid by Bank Transfer; reference ${group.bankReference}`);
+      try {
+        await refreshWorkspace();
+      } catch (error) {
+        console.error('Registration was saved, but workspace refresh failed:', error);
+        return notify(`Registration ${createdGroup.group_ref_no} was saved, but the workspace could not refresh: ${error.message}`, 'error');
+      }
       notify(`Registered and marked ${newParticipants.length} participant${newParticipants.length === 1 ? '' : 's'} fully paid. No CRV is issued for registration.`);
     } catch (error) {
       console.error('Unable to register contingent in Supabase:', error);
       notify(`Registration was not saved: ${error.message}`, 'error');
+    } finally {
+      setRegistrationBusy(false);
+    }
+  };
+
+  const saveContingentChanges = async (changes) => {
+    if (!editingGroup) return;
+    if (activeRole !== 'System Administrator') {
+      return notify('Access denied: only a System Administrator can edit contingents.', 'error');
+    }
+    if (isLocked) return notify('Jamboree is Archived. Registrations are locked.', 'error');
+
+    setGroupEditBusy(true);
+    try {
+      await updateRegistrationGroup({ groupId: editingGroup.id, ...changes });
+      setEditingGroup(null);
+      notify(`${editingGroup.refNo} updated.`);
+      try {
+        await refreshWorkspace();
+      } catch (error) {
+        console.error('Contingent was updated, but workspace refresh failed:', error);
+        notify(`Changes were saved, but the workspace could not refresh: ${error.message}`, 'error');
+      }
+    } catch (error) {
+      console.error('Unable to update contingent:', error);
+      notify(`Contingent was not updated: ${error.message}`, 'error');
+    } finally {
+      setGroupEditBusy(false);
+    }
+  };
+
+  const archiveContingent = async (group) => {
+    if (activeRole !== 'System Administrator') {
+      return notify('Access denied: only a System Administrator can archive contingents.', 'error');
+    }
+    if (isLocked) return notify('Jamboree is Archived. Registrations are locked.', 'error');
+    const confirmed = window.confirm(
+      `Cancel registration for ${group.refNo} (${group.school})? This removes it from active registrations and voids linked payments from registration and available-cash totals. Payment and CRV history will be preserved for audit.`
+    );
+    if (!confirmed) return;
+
+    setArchivingGroupId(group.id);
+    try {
+      await archiveRegistrationGroup(group.id);
+      setExpandedGroupId(null);
+      notify(`${group.refNo} registration cancelled; linked payments were voided and audited.`);
+      try {
+        await refreshWorkspace();
+      } catch (error) {
+        console.error('Contingent was archived, but workspace refresh failed:', error);
+        notify(`Contingent was archived, but the workspace could not refresh: ${error.message}`, 'error');
+      }
+    } catch (error) {
+      console.error('Unable to archive contingent:', error);
+      notify(`Contingent was not archived: ${error.message}`, 'error');
+    } finally {
+      setArchivingGroupId('');
     }
   };
 
@@ -633,6 +730,7 @@ export default function App() {
   const navItems = [
     { id: 'dashboard', label: 'Executive Dashboard', icon: LayoutDashboard },
     { id: 'registration', label: 'Registrations & Contingents', icon: Users },
+    { id: 'externalFunds', label: 'External Funds', icon: Landmark },
     { id: 'pricing', label: 'Registration Pricing', icon: Banknote },
     { id: 'advances', label: 'Cash Advances & Liquidations', icon: Banknote },
     { id: 'settings', label: 'Jamboree & Audit Setup', icon: Settings },
@@ -834,7 +932,7 @@ export default function App() {
                 {['Draft', 'Active', 'Closed', 'Archived'].map((status) => <option key={status} value={status}>{status}</option>)}
               </select>
             </div>
-            <p className="text-xs text-slate-500">{settings.venue} • {settings.startDate} to {settings.endDate}</p>
+            <p className="text-xs text-slate-500">{settings.venue}</p>
           </div>
 
           <div className="flex items-center gap-3">
@@ -912,7 +1010,7 @@ export default function App() {
           {/* DASHBOARD */}
           {activeTab === 'dashboard' && (
             <div className="space-y-6">
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5 gap-4">
                 <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
                  <div className="text-xs font-semibold text-slate-500 uppercase">Registered Scouts</div>
                  <div className="text-2xl font-bold text-slate-900 mt-1">{metrics.totalScouts} Scouts</div>
@@ -935,9 +1033,19 @@ export default function App() {
                   <div className="text-xs text-slate-500 mt-1">Segregated Sponsorship Fund</div>
                 </div>
                 <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-                  <div className="text-xs font-semibold text-slate-500 uppercase">Total Cash & Bank Balance</div>
-                  <div className="text-2xl font-bold text-slate-900 mt-1">{formatPHP(metrics.totalCash)}</div>
-                  <div className="text-xs text-slate-500 mt-1">Across {accounts.length} Council Accounts</div>
+                  <div className="text-xs font-semibold text-slate-500 uppercase">Cash Available</div>
+                  <div className="text-2xl font-bold text-emerald-800 mt-1">{formatPHP(metrics.cashAvailable)}</div>
+                  <div className="mt-2 space-y-1 text-xs text-slate-600">
+                    <div className="flex justify-between gap-2"><span>Jamboree Registration</span><span className="font-mono">{formatPHP(metrics.totalCollected)}</span></div>
+                    <div className="flex justify-between gap-2"><span>Council Funds</span><span className="font-mono">{formatPHP(metrics.totalCouncilFunds)}</span></div>
+                    <div className="flex justify-between gap-2"><span>Donation Funds</span><span className="font-mono">{formatPHP(metrics.totalExternalDonationFunds)}</span></div>
+                    <div className="flex justify-between gap-2 border-t border-slate-100 pt-1"><span>Total Expenses</span><span className="font-mono">−{formatPHP(metrics.verifiedCashAdvanceExpenses)}</span></div>
+                  </div>
+                </div>
+                <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+                  <div className="text-xs font-semibold text-slate-500 uppercase">Verified Cash Advance Expenses</div>
+                  <div className="text-2xl font-bold text-slate-900 mt-1">{formatPHP(metrics.verifiedCashAdvanceExpenses)}</div>
+                  <div className="text-xs text-slate-500 mt-1">Finalized liquidation expenses</div>
                 </div>
               </div>
 
@@ -1258,6 +1366,7 @@ export default function App() {
                         <th className="px-4 py-3 text-right">Total Fees</th>
                         <th className="px-4 py-3 text-right">Paid</th>
                         <th className="px-4 py-3 text-right">Balance</th>
+                        {activeRole === 'System Administrator' && <th className="px-4 py-3">Actions</th>}
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -1285,10 +1394,32 @@ export default function App() {
                               <td className="px-4 py-3 text-right font-mono">{formatPHP(totalFees)}</td>
                               <td className="px-4 py-3 text-right font-mono">{formatPHP(totalPaid)}</td>
                               <td className="px-4 py-3 text-right font-mono">{formatPHP(totalFees - totalPaid)}</td>
+                              {activeRole === 'System Administrator' && (
+                                <td className="px-4 py-3">
+                                  <div className="flex items-center justify-end gap-2">
+                                    <button
+                                      type="button"
+                                      disabled={isLocked || Boolean(archivingGroupId)}
+                                      onClick={() => setEditingGroup(group)}
+                                      className="rounded border border-emerald-700 px-2.5 py-1 text-xs font-semibold text-emerald-800 disabled:opacity-50"
+                                    >
+                                      Edit
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={isLocked || Boolean(archivingGroupId)}
+                                      onClick={() => archiveContingent(group)}
+                                      className="rounded border border-rose-300 px-2.5 py-1 text-xs font-semibold text-rose-700 disabled:opacity-50"
+                                    >
+                                      {archivingGroupId === group.id ? 'Cancelling…' : 'Cancel Registration'}
+                                    </button>
+                                  </div>
+                                </td>
+                              )}
                             </tr>
                             {isExpanded && (
                               <tr>
-                                <td colSpan="7" className="bg-slate-50 px-8 py-3">
+                                <td colSpan={activeRole === 'System Administrator' ? 8 : 7} className="bg-slate-50 px-8 py-3">
                                   <div className="text-xs font-semibold uppercase text-slate-500 mb-2">
                                     Contingent Roster — {groupParticipants.length} participants
                                   </div>
@@ -1317,13 +1448,24 @@ export default function App() {
                       })}
                       {filteredGroups.length === 0 && (
                         <tr>
-                          <td colSpan="7" className="px-4 py-8 text-center text-sm text-slate-500">No contingents match your search.</td>
+                          <td colSpan={activeRole === 'System Administrator' ? 8 : 7} className="px-4 py-8 text-center text-sm text-slate-500">No contingents match your search.</td>
                         </tr>
                       )}
                     </tbody>
                   </table>
                 </div>
               </div>
+              {editingGroup && (
+                <ContingentEditModal
+                  key={editingGroup.id}
+                  group={editingGroup}
+                  participants={participants.filter((participant) => participant.groupId === editingGroup.id)}
+                  rates={rates}
+                  busy={groupEditBusy}
+                  onClose={() => setEditingGroup(null)}
+                  onSave={saveContingentChanges}
+                />
+              )}
             </div>
           )}
 
@@ -1400,6 +1542,17 @@ export default function App() {
                 </tbody>
               </table>
             </div>
+          )}
+
+          {activeTab === 'externalFunds' && (
+            <ExternalFundsManagement
+              externalFunds={externalFunds}
+              activeRole={activeRole}
+              profile={profile}
+              onRefresh={refreshWorkspace}
+              onAudit={logAudit}
+              notify={notify}
+            />
           )}
 
           {/* TOKENS */}
@@ -1531,8 +1684,10 @@ export default function App() {
                 <div className="p-4 bg-slate-50 rounded-lg border border-slate-200 space-y-2">
                   <div className="font-bold text-emerald-900">CASH INFLOWS</div>
                   <div className="flex justify-between"><span>Registration Fee Collections:</span><span className="font-mono">{formatPHP(metrics.totalCollected)}</span></div>
+                  <div className="flex justify-between"><span>Council Funds:</span><span className="font-mono">{formatPHP(metrics.totalCouncilFunds)}</span></div>
+                  <div className="flex justify-between"><span>External Donation Funds:</span><span className="font-mono">{formatPHP(metrics.totalExternalDonationFunds)}</span></div>
                   <div className="flex justify-between"><span>Segregated Monetary Donations:</span><span className="font-mono">{formatPHP(metrics.totalDonations)}</span></div>
-                  <div className="flex justify-between font-bold border-t pt-2"><span>Total Inflows:</span><span className="font-mono">{formatPHP(metrics.totalCollected + metrics.totalDonations)}</span></div>
+                  <div className="flex justify-between font-bold border-t pt-2"><span>Total Inflows:</span><span className="font-mono">{formatPHP(metrics.totalCollected + metrics.totalCouncilFunds + metrics.totalExternalDonationFunds + metrics.totalDonations)}</span></div>
                 </div>
                 <div className="p-4 bg-slate-50 rounded-lg border border-slate-200 space-y-2">
                   <div className="font-bold text-rose-900">OUTFLOWS & ADVANCES</div>
@@ -1616,7 +1771,7 @@ export default function App() {
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"
           role="presentation"
           onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setRegistrationConfirmation(null);
+            if (!registrationBusy && event.target === event.currentTarget) setRegistrationConfirmation(null);
           }}
         >
           <section
@@ -1707,17 +1862,20 @@ export default function App() {
             <footer className="flex flex-col-reverse gap-2 border-t border-slate-200 bg-slate-50 p-4 sm:flex-row sm:justify-end">
               <button
                 type="button"
+                disabled={registrationBusy}
                 onClick={() => setRegistrationConfirmation(null)}
-                className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100"
+                className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Review / Cancel
               </button>
               <button
                 type="button"
+                disabled={registrationBusy}
                 onClick={confirmContingentRegistration}
-                className="flex items-center justify-center gap-2 rounded-lg bg-[#115E34] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0A361E]"
+                className="flex items-center justify-center gap-2 rounded-lg bg-[#115E34] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0A361E] disabled:cursor-not-allowed disabled:opacity-60"
               >
-                <CheckCircle2 className="h-4 w-4" /> Confirm & Mark Paid
+                <CheckCircle2 className="h-4 w-4" />
+                {registrationBusy ? 'Saving registration...' : 'Confirm & Mark Paid'}
               </button>
             </footer>
           </section>

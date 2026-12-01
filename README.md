@@ -1,6 +1,6 @@
 # BSP Agusan Council – Jamboree Management System
 
-A full-stack Scouting Jamboree management platform for the **Boy Scouts of the Philippines – Agusan Council**, featuring participant registration, duplicate detection, Excel import validation, partial payments, global atomic Cash Receipt Vouchers (`CRV-0001+`), donations, token inventory, auditable cash advance releases, receipt-backed line-item liquidations, reimbursements, and audit logging.
+A full-stack Scouting Jamboree management platform for the **Boy Scouts of the Philippines – Agusan Council**, featuring participant registration, duplicate detection, Excel import validation, partial payments, global atomic Cash Receipt Vouchers (`CRV-0001+`), donations, token inventory, auditable cash advance releases, line-item liquidations with optional supporting documents, reimbursements, and audit logging.
 
 ## Quick Start
 
@@ -11,8 +11,8 @@ A full-stack Scouting Jamboree management platform for the **Boy Scouts of the P
 
 2. **Configure Supabase:**
    - Create a new project in [Supabase](https://supabase.com).
-   - Open the **SQL Editor** and execute `supabase/migrations/001_initial_schema.sql` through `006_cash_advance_liquidation_workflow.sql` in numeric order.
-   - The finance migrations set all registration section defaults to ₱500 and add the cash advance approval, release, liquidation, receipt-storage, and reimbursement workflow. Approval does not deduct collections; confirmed release does.
+   - Open the **SQL Editor** and execute `supabase/migrations/001_initial_schema.sql` through `017_external_funds.sql` in numeric order.
+   - The finance migrations set all registration section defaults to ₱500 and add the cash advance approval, release, liquidation, optional document storage, and reimbursement workflow. Approval does not deduct collections; confirmed release does. Migration 007 grants the self-approval override only to `ccermeister13@gmail.com`; migration 008 removes the conflicting legacy constraint while keeping direct authenticated table updates revoked. Migration 009 makes release, expense, and returned-cash documents optional. Migration 010 updates the Jamboree name, venue, and dates. Migration 011 adds System Administrator-only contingent editing and archiving. Migration 012 voids linked payments from registration and available-cash totals when a participant or contingent is cancelled, while recording the cancellation in the audit trail. Migration 013 adjusts the System Reset RPC for databases that require a WHERE clause on DELETE statements. Migration 014 resets contingent numbering with a system reset and assigns roster numbers such as `AGU-001-0001`. Migration 015 fixes execution permissions for the contingent participant-code trigger. Migration 016 renumbers existing contingents contiguously and prevents failed registrations from consuming a number. Migration 017 adds the audited External Funds ledger and includes it in dashboard totals and System Reset.
    - Set `VITE_SUPABASE_URL` and the project's public/anon key as `VITE_SUPABASE_ANON_KEY` in `.env`. Never put a `service_role` key in this frontend project.
    - Migration 004 grants `authenticated` users the table privileges required by the app; the RLS policies still restrict which rows and actions each role can access.
    - Create staff accounts in **Authentication → Users**. For each account, add a matching `public.user_profiles` row using its Auth user ID, full name, email, and role. The app requires an active profile to sign in.

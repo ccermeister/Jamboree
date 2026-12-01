@@ -57,14 +57,13 @@ function DocumentLink({ path, label }) {
   );
 }
 
-function DocumentUpload({ label, file, onChange, required = false }) {
+function DocumentUpload({ label, file, onChange }) {
   return (
     <label className="block text-xs font-semibold text-slate-600">
-      {label}{required && ' *'}
+      {label} (optional)
       <input
         type="file"
         accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp"
-        required={required && !file}
         onChange={onChange}
         className="mt-1 block w-full text-xs font-normal text-slate-600 file:mr-2 file:rounded file:border-0 file:bg-emerald-50 file:px-3 file:py-1.5 file:font-semibold file:text-emerald-800"
       />
@@ -112,7 +111,9 @@ export default function CashAdvanceManagement({
   const [liquidationBusy, setLiquidationBusy] = useState(false);
   const [reviewRemarks, setReviewRemarks] = useState('');
   const [busyAction, setBusyAction] = useState('');
-  const isFinanceAdmin = activeRole === 'Finance Admin';
+  const canManageCashAdvances = activeRole === 'Finance Admin' ||
+    (activeRole === 'System Administrator' && profile.can_self_approve_cash_advances);
+  const canSelfApprove = activeRole === 'System Administrator' && profile.can_self_approve_cash_advances;
 
   const availableCollections = useMemo(() => {
     const releases = transactions
@@ -190,10 +191,11 @@ export default function CashAdvanceManagement({
   const handleRelease = async (event, advance) => {
     event.preventDefault();
     if (isLocked) return notify('Jamboree is Archived. Transactions are locked.', 'error');
-    if (!releaseReceipt) return notify('Upload the release receipt or acknowledgment.', 'error');
     setReleaseBusy(true);
     try {
-      const receiptPath = await uploadCashAdvanceDocument(releaseReceipt, `${advance.dbId}/release`);
+      const receiptPath = releaseReceipt
+        ? await uploadCashAdvanceDocument(releaseReceipt, `${advance.dbId}/release`)
+        : '';
       await releaseCashAdvance(advance.dbId, receiptPath);
       await onRefresh();
       setReleaseAdvanceId(null);
@@ -245,16 +247,16 @@ export default function CashAdvanceManagement({
     if (!selectedAdvance) return;
     if (expenseItems.some((item) =>
       !item.date || !item.description.trim() || !Number.isFinite(Number(item.amount)) ||
-      Number(item.amount) <= 0 || !item.receipt
+      Number(item.amount) <= 0
     )) {
-      return notify('Each expense needs a date, description, positive amount, and uploaded receipt.', 'error');
+      return notify('Each expense needs a date, description, and positive amount.', 'error');
     }
     if (activeExpectedReturn > 0 && returnChoice === null) {
       return notify('Answer whether any cash balance or change was returned.', 'error');
     }
     if (activeExpectedReturn > 0 && returnChoice === 'yes') {
-      if (Number(returnAmount) !== activeExpectedReturn || !returnProof || !returnReceivedBy.trim()) {
-        return notify(`Enter the exact unused balance (${formatPHP(activeExpectedReturn)}), proof of return, and recipient name.`, 'error');
+      if (Number(returnAmount) !== activeExpectedReturn || !returnReceivedBy.trim()) {
+        return notify(`Enter the exact unused balance (${formatPHP(activeExpectedReturn)}) and recipient name.`, 'error');
       }
     }
     if (activeExpectedReturn > 0 && returnChoice === 'no' && !differenceExplanation.trim()) {
@@ -401,11 +403,7 @@ export default function CashAdvanceManagement({
                 className="mt-1 min-h-20 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal"
               />
             </label>
-            <DocumentUpload
-              label="Supporting document / acknowledgment"
-              file={requestDocument}
-              onChange={(event) => setRequestDocument(event.target.files?.[0] || null)}
-            />
+            <DocumentUpload label="Supporting document / acknowledgment" file={requestDocument} onChange={(event) => setRequestDocument(event.target.files?.[0] || null)} />
           </div>
           <div className="flex justify-end">
             <button disabled={requestBusy || isLocked} className="rounded-lg bg-[#115E34] px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60">
@@ -460,13 +458,14 @@ export default function CashAdvanceManagement({
                           >
                             {isExpanded ? 'Close Details' : 'Open Details'}
                           </button>
-                          {isFinanceAdmin && !isLocked && advance.status === 'Pending' && advance.requesterId !== profile.id && (
+                          {canManageCashAdvances && !isLocked && advance.status === 'Pending' &&
+                            (advance.requesterId !== profile.id || canSelfApprove) && (
                             <>
                               <button type="button" disabled={Boolean(busyAction)} onClick={() => handleReview(advance, 'Approved')} className="rounded bg-emerald-700 px-2.5 py-1 text-xs font-semibold text-white disabled:opacity-50">Approve</button>
                               <button type="button" disabled={Boolean(busyAction)} onClick={() => handleReview(advance, 'Rejected')} className="rounded bg-rose-600 px-2.5 py-1 text-xs font-semibold text-white disabled:opacity-50">Reject</button>
                             </>
                           )}
-                          {isFinanceAdmin && !isLocked && advance.status === 'Approved' && (
+                          {canManageCashAdvances && !isLocked && advance.status === 'Approved' && (
                             <button
                               type="button"
                               onClick={() => { setReleaseAdvanceId(advance.dbId); setReleaseReceipt(null); }}
@@ -476,7 +475,7 @@ export default function CashAdvanceManagement({
                             </button>
                           )}
                           {!isLocked && ['Open', 'Ongoing'].includes(advance.status) &&
-                            (advance.requesterId === profile.id || isFinanceAdmin) && (
+                            (advance.requesterId === profile.id || canManageCashAdvances) && (
                             <button type="button" onClick={() => startLiquidation(advance)} className="rounded bg-emerald-700 px-2.5 py-1 text-xs font-semibold text-white">
                               Submit Liquidation
                             </button>
@@ -485,7 +484,7 @@ export default function CashAdvanceManagement({
                         {releaseAdvanceId === advance.dbId && (
                           <form onSubmit={(event) => handleRelease(event, advance)} className="mt-3 space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3">
                             <p className="text-xs text-amber-900">Confirm funds were actually handed to {advance.requester}.</p>
-                            <DocumentUpload label="Release receipt / acknowledgment" required file={releaseReceipt} onChange={(event) => setReleaseReceipt(event.target.files?.[0] || null)} />
+                            <DocumentUpload label="Release receipt / acknowledgment" file={releaseReceipt} onChange={(event) => setReleaseReceipt(event.target.files?.[0] || null)} />
                             <div className="flex gap-2">
                               <button disabled={releaseBusy} className="rounded bg-amber-700 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">{releaseBusy ? 'Recording…' : 'Confirm Release'}</button>
                               <button type="button" onClick={() => setReleaseAdvanceId(null)} className="rounded border border-slate-300 px-3 py-1.5 text-xs">Cancel</button>
@@ -587,7 +586,7 @@ export default function CashAdvanceManagement({
                                   </tbody>
                                 </table>
                               </div>
-                              {isFinanceAdmin && !isLocked && liquidation.status === 'Submitted' && (
+                              {canManageCashAdvances && !isLocked && liquidation.status === 'Submitted' && (
                                 <div className="flex flex-wrap items-end gap-2 border-t border-slate-100 pt-3">
                                   <label className="min-w-64 flex-1 text-xs font-semibold text-slate-600">
                                     Finance review remarks
@@ -604,7 +603,7 @@ export default function CashAdvanceManagement({
                           {reimbursements.filter((item) => item.advanceId === advance.dbId).map((reimbursement) => (
                             <div key={reimbursement.id} className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-violet-200 bg-violet-50 p-3 text-xs">
                               <div><strong>Excess reimbursement:</strong> {formatPHP(reimbursement.amount)} · Status: <strong>{reimbursement.status}</strong>{reimbursement.reviewedByName && ` · ${reimbursement.reviewedByName}`}</div>
-                              {isFinanceAdmin && !isLocked && reimbursement.status !== 'Paid' && reimbursement.status !== 'Rejected' && (
+                              {canManageCashAdvances && !isLocked && reimbursement.status !== 'Paid' && reimbursement.status !== 'Rejected' && (
                                 <div className="flex gap-2">
                                   {reimbursement.status === 'Pending' && <button type="button" disabled={Boolean(busyAction)} onClick={() => updateReimbursement(reimbursement, 'Approved')} className="rounded bg-emerald-700 px-2.5 py-1.5 font-semibold text-white">Approve</button>}
                                   {reimbursement.status === 'Approved' && <button type="button" disabled={Boolean(busyAction)} onClick={() => updateReimbursement(reimbursement, 'Paid')} className="rounded bg-blue-700 px-2.5 py-1.5 font-semibold text-white">Mark Paid</button>}
@@ -654,7 +653,6 @@ export default function CashAdvanceManagement({
                 </label>
                 <DocumentUpload
                   label="Expense receipt / supporting document"
-                  required
                   file={item.receiptName ? { name: item.receiptName } : null}
                   onChange={(event) => uploadExpenseReceipt(index, event.target.files?.[0])}
                 />
@@ -686,7 +684,7 @@ export default function CashAdvanceManagement({
                     <label className="text-xs font-semibold text-slate-600">Received and verified by
                       <input value={returnReceivedBy} onChange={(event) => setReturnReceivedBy(event.target.value)} className="mt-1 w-full rounded border border-slate-300 px-2 py-2 text-sm font-normal" required />
                     </label>
-                    <DocumentUpload label="Proof of return / acknowledgment" required file={returnProof} onChange={(event) => setReturnProof(event.target.files?.[0] || null)} />
+                    <DocumentUpload label="Proof of return / acknowledgment" file={returnProof} onChange={(event) => setReturnProof(event.target.files?.[0] || null)} />
                   </div>
                 )}
                 {returnChoice === 'no' && (

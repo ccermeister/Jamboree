@@ -67,11 +67,11 @@ INSERT INTO public.jamboree_settings (
 )
 VALUES (
   1,
-  '2026 Agusan Council Joint Scouting Jamboree',
+  '2026 Council-wide Scouts Jamboree',
   'Scouts: Building Resilient & Green Communities',
-  'Camp Doña Rosario, Bancasi, Butuan City',
-  DATE '2026-11-20',
-  DATE '2026-11-24',
+  'BSP Campsite, Brgy. Alubijid, Buenavista, Agusan del Norte',
+  DATE '2026-12-19',
+  DATE '2026-12-23',
   'Active'
 )
 ON CONFLICT (id) DO NOTHING;

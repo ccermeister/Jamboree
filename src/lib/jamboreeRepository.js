@@ -23,6 +23,7 @@ export async function loadJamboreeData(profile) {
     paymentsResult,
     crvsResult,
     donationsResult,
+    externalFundsResult,
     tokensResult,
     issuancesResult,
     accountsResult,
@@ -38,9 +39,10 @@ export async function loadJamboreeData(profile) {
     client.from('fee_rates').select('category, amount'),
     client.from('registration_groups').select('*').order('created_at', { ascending: false }),
     client.from('participants').select('*').order('created_at', { ascending: false }),
-    client.from('payments').select('participant_id, amount'),
+    client.from('payments').select('participant_id, amount, voided_at'),
     client.from('crv_vouchers').select('*').order('created_at', { ascending: false }),
     client.from('donations').select('*').order('created_at', { ascending: false }),
+    client.from('external_funds').select('*').order('date_received', { ascending: false }),
     client.from('token_categories').select('*').order('created_at', { ascending: true }),
     client.from('token_issuances').select('token_category_id, quantity_issued'),
     client.from('cash_accounts').select('*').order('account_name', { ascending: true }),
@@ -60,6 +62,7 @@ export async function loadJamboreeData(profile) {
   const paymentsRows = unwrap(paymentsResult);
   const crvsRows = unwrap(crvsResult);
   const donationsRows = unwrap(donationsResult);
+  const externalFundsRows = unwrap(externalFundsResult);
   const tokensRows = unwrap(tokensResult);
   const issuancesRows = unwrap(issuancesResult);
   const accountsRows = unwrap(accountsResult);
@@ -71,12 +74,18 @@ export async function loadJamboreeData(profile) {
   const cashAdvanceHistoryRows = unwrap(cashAdvanceHistoryResult);
   const auditLogsRows = unwrap(auditLogsResult);
 
-  const paymentTotals = paymentsRows.reduce((totals, payment) => {
+  const activePaymentsRows = paymentsRows.filter((payment) => !payment.voided_at);
+  const paymentTotals = activePaymentsRows.reduce((totals, payment) => {
     totals.set(payment.participant_id, (totals.get(payment.participant_id) || 0) + Number(payment.amount));
     return totals;
   }, new Map());
   const profileNames = new Map([[profile.id, profile.full_name]]);
-  const groupMap = new Map(groupsRows.map((group) => [group.id, group]));
+  const activeGroupsRows = groupsRows.filter((group) => !group.archived_at);
+  const groupMap = new Map(activeGroupsRows.map((group) => [group.id, group]));
+  const nextGroupNumber = groupsRows.reduce((highest, group) => {
+    const match = group.group_ref_no.match(/^AGU-(\d+)$/);
+    return Math.max(highest, Number(match?.[1] || 0));
+  }, 0) + 1;
   const advancesMap = new Map(advancesRows.map((advance) => [advance.id, advance]));
   const issuedTotals = issuancesRows.reduce((totals, issuance) => {
     totals.set(
@@ -96,7 +105,13 @@ export async function loadJamboreeData(profile) {
       status: settings.status,
     },
     rates: Object.fromEntries(ratesRows.map((rate) => [rate.category, Number(rate.amount)])),
-    groups: groupsRows.map((group) => ({
+    registrationCollections: activePaymentsRows.reduce((sum, payment) => sum + Number(payment.amount), 0),
+    participantHistory: participantsRows.map((participant) => ({
+      id: participant.participant_code,
+      fullName: participant.full_name,
+    })),
+    nextGroupNumber,
+    groups: activeGroupsRows.map((group) => ({
       id: group.id,
       refNo: group.group_ref_no,
       division: group.division,
@@ -106,22 +121,26 @@ export async function loadJamboreeData(profile) {
       regDate: group.registration_date,
       personnel: group.registered_by ? (profileNames.get(group.registered_by) || 'Staff member') : 'Staff member',
     })),
-    participants: participantsRows.map((participant) => ({
-      id: participant.participant_code,
-      dbId: participant.id,
-      groupId: participant.group_id,
-      fullName: participant.full_name,
-      sex: participant.sex,
-      age: participant.age ?? computeAge(participant.date_of_birth),
-      dob: participant.date_of_birth,
-      category: participant.category,
-      feeSnapshot: Number(participant.fee_snapshot),
-      division: groupMap.get(participant.group_id)?.division || '',
-      district: groupMap.get(participant.group_id)?.district || '',
-      school: groupMap.get(participant.group_id)?.school || '',
-      regDate: participant.registration_date,
-      paidAmount: paymentTotals.get(participant.id) || 0,
-    })),
+    participants: participantsRows
+      .filter((participant) =>
+        !participant.archived_at && groupMap.has(participant.group_id)
+      )
+      .map((participant) => ({
+        id: participant.participant_code,
+        dbId: participant.id,
+        groupId: participant.group_id,
+        fullName: participant.full_name,
+        sex: participant.sex,
+        age: participant.age ?? computeAge(participant.date_of_birth),
+        dob: participant.date_of_birth,
+        category: participant.category,
+        feeSnapshot: Number(participant.fee_snapshot),
+        division: groupMap.get(participant.group_id)?.division || '',
+        district: groupMap.get(participant.group_id)?.district || '',
+        school: groupMap.get(participant.group_id)?.school || '',
+        regDate: participant.registration_date,
+        paidAmount: paymentTotals.get(participant.id) || 0,
+      })),
     crvs: crvsRows.map((voucher) => ({
       crvNo: voucher.crv_serial,
       type: voucher.transaction_type,
@@ -141,6 +160,21 @@ export async function loadJamboreeData(profile) {
       purpose: donation.purpose,
       refNo: donation.reference_number || '-',
       amount: Number(donation.amount),
+    })),
+    externalFunds: externalFundsRows.map((fund) => ({
+      id: fund.id,
+      fundType: fund.fund_type,
+      amount: Number(fund.amount),
+      sourceReference: fund.source_reference,
+      dateReceived: fund.date_received,
+      notes: fund.notes || '',
+      status: fund.status,
+      createdBy: fund.created_by,
+      createdAt: fund.created_at,
+      updatedAt: fund.updated_at,
+      voidedBy: fund.voided_by,
+      voidedAt: fund.voided_at,
+      voidReason: fund.void_reason || '',
     })),
     tokens: tokensRows.map((token) => ({
       id: token.id,
@@ -282,12 +316,71 @@ export async function registerContingent({ division, district, school, bankRefer
   return unwrap(result);
 }
 
+export async function updateRegistrationGroup({
+  groupId, division, district, school, bankReference, participants,
+}) {
+  const client = requireSupabase();
+  return unwrap(await client.rpc('update_registration_group', {
+    p_group_id: groupId,
+    p_division: division,
+    p_district: district,
+    p_school: school,
+    p_bank_reference: bankReference,
+    p_participants: participants.map((participant) => ({
+      id: participant.dbId || null,
+      fullName: participant.fullName,
+      age: Number(participant.age),
+      sex: participant.sex,
+      category: participant.category,
+    })),
+  }));
+}
+
+export async function archiveRegistrationGroup(groupId) {
+  const client = requireSupabase();
+  return unwrap(await client.rpc('archive_registration_group', {
+    p_group_id: groupId,
+  }));
+}
+
 export async function saveRegistrationRates(rates) {
   const client = requireSupabase();
   return unwrap(await client.from('fee_rates').upsert(
     Object.entries(rates).map(([category, amount]) => ({ category, amount })),
     { onConflict: 'category' },
   ));
+}
+
+export async function createExternalFund({ fundType, amount, sourceReference, dateReceived, notes }) {
+  const client = requireSupabase();
+  return unwrap(await client.from('external_funds').insert({
+    fund_type: fundType,
+    amount,
+    source_reference: sourceReference.trim(),
+    date_received: dateReceived,
+    notes: notes.trim() || null,
+  }).select().single());
+}
+
+export async function updateExternalFund(fundId, { fundType, amount, sourceReference, dateReceived, notes }) {
+  const client = requireSupabase();
+  return unwrap(await client.from('external_funds').update({
+    fund_type: fundType,
+    amount,
+    source_reference: sourceReference.trim(),
+    date_received: dateReceived,
+    notes: notes.trim() || null,
+  }).eq('id', fundId).eq('status', 'active').select().single());
+}
+
+export async function voidExternalFund(fundId, { actorId, reason }) {
+  const client = requireSupabase();
+  return unwrap(await client.from('external_funds').update({
+    status: 'voided',
+    voided_at: new Date().toISOString(),
+    voided_by: actorId,
+    void_reason: reason.trim() || null,
+  }).eq('id', fundId).eq('status', 'active').select().single());
 }
 
 export async function saveJamboreeStatus(status) {
