@@ -1,0 +1,729 @@
+import React, { useMemo, useState } from 'react';
+import { formatPHP } from '../lib/utils';
+import {
+  createCashAdvance,
+  finalizeCashAdvanceLiquidation,
+  getCashAdvanceDocumentUrl,
+  releaseCashAdvance,
+  reviewCashAdvance,
+  submitCashAdvanceLiquidation,
+  updateCashAdvanceReimbursement,
+  uploadCashAdvanceDocument,
+} from '../lib/jamboreeRepository';
+
+const today = () => new Date().toISOString().slice(0, 10);
+const emptyExpense = () => ({
+  date: today(),
+  description: '',
+  amount: '',
+  receipt: '',
+  receiptName: '',
+  remarks: '',
+});
+
+function DocumentLink({ path, label }) {
+  const [signedUrl, setSignedUrl] = useState('');
+  const [error, setError] = useState('');
+
+  const prepareLink = async () => {
+    try {
+      setError('');
+      setSignedUrl(await getCashAdvanceDocumentUrl(path));
+    } catch (linkError) {
+      console.error('Unable to prepare cash advance document:', linkError);
+      setError(linkError.message || 'Unable to open document.');
+    }
+  };
+
+  if (!path) return <span className="text-xs text-slate-400">Not provided</span>;
+  return (
+    <span className="inline-flex items-center gap-2">
+      {signedUrl ? (
+        <a
+          href={signedUrl}
+          target="_blank"
+          rel="noreferrer"
+          className="text-xs font-semibold text-emerald-800 underline"
+        >
+          {label}
+        </a>
+      ) : (
+        <button type="button" onClick={prepareLink} className="text-xs font-semibold text-emerald-800 underline">
+          View / download {label}
+        </button>
+      )}
+      {error && <span role="alert" className="text-xs text-rose-700">{error}</span>}
+    </span>
+  );
+}
+
+function DocumentUpload({ label, file, onChange, required = false }) {
+  return (
+    <label className="block text-xs font-semibold text-slate-600">
+      {label}{required && ' *'}
+      <input
+        type="file"
+        accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp"
+        required={required && !file}
+        onChange={onChange}
+        className="mt-1 block w-full text-xs font-normal text-slate-600 file:mr-2 file:rounded file:border-0 file:bg-emerald-50 file:px-3 file:py-1.5 file:font-semibold file:text-emerald-800"
+      />
+      {file && <span className="mt-1 block truncate font-normal text-emerald-800">{file.name}</span>}
+      <span className="mt-1 block font-normal text-slate-400">PDF or image, up to 10 MB</span>
+    </label>
+  );
+}
+
+export default function CashAdvanceManagement({
+  advances,
+  liquidations,
+  transactions,
+  reimbursements,
+  history,
+  registrationCollections,
+  profile,
+  activeRole,
+  isLocked,
+  onRefresh,
+  notify,
+}) {
+  const [requestForm, setRequestForm] = useState({
+    recipient: profile.full_name,
+    amount: '',
+    category: 'Camp Logistics',
+    purpose: '',
+    remarks: '',
+  });
+  const [requestDocument, setRequestDocument] = useState(null);
+  const [requestBusy, setRequestBusy] = useState(false);
+  const [expandedAdvanceId, setExpandedAdvanceId] = useState(null);
+  const [releaseAdvanceId, setReleaseAdvanceId] = useState(null);
+  const [releaseReceipt, setReleaseReceipt] = useState(null);
+  const [releaseBusy, setReleaseBusy] = useState(false);
+  const [liquidationAdvanceId, setLiquidationAdvanceId] = useState(null);
+  const [expenseItems, setExpenseItems] = useState([emptyExpense()]);
+  const [returnChoice, setReturnChoice] = useState(null);
+  const [returnAmount, setReturnAmount] = useState('');
+  const [returnProof, setReturnProof] = useState(null);
+  const [returnReceivedBy, setReturnReceivedBy] = useState('');
+  const [differenceExplanation, setDifferenceExplanation] = useState('');
+  const [excessMethod, setExcessMethod] = useState('');
+  const [reimbursementRequested, setReimbursementRequested] = useState(false);
+  const [liquidationBusy, setLiquidationBusy] = useState(false);
+  const [reviewRemarks, setReviewRemarks] = useState('');
+  const [busyAction, setBusyAction] = useState('');
+  const isFinanceAdmin = activeRole === 'Finance Admin';
+
+  const availableCollections = useMemo(() => {
+    const releases = transactions
+      .filter((entry) => entry.type === 'Cash Advance Release')
+      .reduce((sum, entry) => sum + entry.amount, 0);
+    const returns = transactions
+      .filter((entry) => entry.type === 'Returned Cash')
+      .reduce((sum, entry) => sum + entry.amount, 0);
+    return registrationCollections - releases + returns;
+  }, [registrationCollections, transactions]);
+
+  const amountTotals = useMemo(() => expenseItems.reduce((totals, item) => {
+    const amount = Number(item.amount);
+    if (Number.isFinite(amount) && amount > 0) totals.expenses += amount;
+    return totals;
+  }, { expenses: 0 }), [expenseItems]);
+
+  const selectedAdvance = advances.find((item) => item.dbId === liquidationAdvanceId);
+  const activeExpectedReturn = selectedAdvance
+    ? Math.max(selectedAdvance.amount - amountTotals.expenses, 0)
+    : 0;
+  const activeExcess = selectedAdvance
+    ? Math.max(amountTotals.expenses - selectedAdvance.amount, 0)
+    : 0;
+
+  const handleRequestSubmit = async (event) => {
+    event.preventDefault();
+    if (isLocked) return notify('Jamboree is Archived. Transactions are locked.', 'error');
+    const amount = Number(requestForm.amount);
+    if (!requestForm.recipient.trim() || !requestForm.purpose.trim() || !Number.isFinite(amount) || amount <= 0) {
+      return notify('Enter a recipient, purpose, and valid positive amount.', 'error');
+    }
+
+    setRequestBusy(true);
+    try {
+      const supportingDocument = requestDocument
+        ? await uploadCashAdvanceDocument(requestDocument, 'requests')
+        : '';
+      await createCashAdvance({
+        recipient: requestForm.recipient.trim(),
+        purpose: requestForm.purpose.trim(),
+        amount,
+        dateNeeded: today(),
+        category: requestForm.category,
+        supportingDocument,
+        remarks: requestForm.remarks.trim(),
+      });
+      await onRefresh();
+      setRequestForm({ recipient: profile.full_name, amount: '', category: 'Camp Logistics', purpose: '', remarks: '' });
+      setRequestDocument(null);
+      notify('Cash advance request submitted for Finance Admin review.');
+    } catch (error) {
+      console.error('Unable to submit cash advance request:', error);
+      notify(`Cash advance request was not saved: ${error.message}`, 'error');
+    } finally {
+      setRequestBusy(false);
+    }
+  };
+
+  const handleReview = async (advance, decision) => {
+    if (isLocked) return notify('Jamboree is Archived. Transactions are locked.', 'error');
+    setBusyAction(`${advance.dbId}:${decision}`);
+    try {
+      await reviewCashAdvance(advance.dbId, decision);
+      await onRefresh();
+      notify(`Cash advance ${advance.id} ${decision.toLowerCase()}.`);
+    } catch (error) {
+      console.error('Unable to review cash advance:', error);
+      notify(`Request review failed: ${error.message}`, 'error');
+    } finally {
+      setBusyAction('');
+    }
+  };
+
+  const handleRelease = async (event, advance) => {
+    event.preventDefault();
+    if (isLocked) return notify('Jamboree is Archived. Transactions are locked.', 'error');
+    if (!releaseReceipt) return notify('Upload the release receipt or acknowledgment.', 'error');
+    setReleaseBusy(true);
+    try {
+      const receiptPath = await uploadCashAdvanceDocument(releaseReceipt, `${advance.dbId}/release`);
+      await releaseCashAdvance(advance.dbId, receiptPath);
+      await onRefresh();
+      setReleaseAdvanceId(null);
+      setReleaseReceipt(null);
+      notify(`${advance.id} released and deducted from Scout Registration Collections.`);
+    } catch (error) {
+      console.error('Unable to release cash advance:', error);
+      notify(`Funds were not released: ${error.message}`, 'error');
+    } finally {
+      setReleaseBusy(false);
+    }
+  };
+
+  const startLiquidation = (advance) => {
+    setLiquidationAdvanceId(advance.dbId);
+    setExpandedAdvanceId(advance.dbId);
+    setExpenseItems([emptyExpense()]);
+    setReturnChoice(null);
+    setReturnAmount('');
+    setReturnProof(null);
+    setReturnReceivedBy('');
+    setDifferenceExplanation('');
+    setExcessMethod('');
+    setReimbursementRequested(false);
+  };
+
+  const updateExpense = (index, key, value) => {
+    setExpenseItems((items) => items.map((item, itemIndex) =>
+      itemIndex === index ? { ...item, [key]: value } : item
+    ));
+  };
+
+  const uploadExpenseReceipt = async (index, file) => {
+    if (!file) return;
+    try {
+      const path = await uploadCashAdvanceDocument(file, `${liquidationAdvanceId}/expenses`);
+      setExpenseItems((items) => items.map((item, itemIndex) =>
+        itemIndex === index ? { ...item, receipt: path, receiptName: file.name } : item
+      ));
+    } catch (error) {
+      console.error('Unable to upload expense receipt:', error);
+      notify(`Receipt was not uploaded: ${error.message}`, 'error');
+    }
+  };
+
+  const handleSubmitLiquidation = async (event) => {
+    event.preventDefault();
+    if (isLocked) return notify('Jamboree is Archived. Transactions are locked.', 'error');
+    if (!selectedAdvance) return;
+    if (expenseItems.some((item) =>
+      !item.date || !item.description.trim() || !Number.isFinite(Number(item.amount)) ||
+      Number(item.amount) <= 0 || !item.receipt
+    )) {
+      return notify('Each expense needs a date, description, positive amount, and uploaded receipt.', 'error');
+    }
+    if (activeExpectedReturn > 0 && returnChoice === null) {
+      return notify('Answer whether any cash balance or change was returned.', 'error');
+    }
+    if (activeExpectedReturn > 0 && returnChoice === 'yes') {
+      if (Number(returnAmount) !== activeExpectedReturn || !returnProof || !returnReceivedBy.trim()) {
+        return notify(`Enter the exact unused balance (${formatPHP(activeExpectedReturn)}), proof of return, and recipient name.`, 'error');
+      }
+    }
+    if (activeExpectedReturn > 0 && returnChoice === 'no' && !differenceExplanation.trim()) {
+      return notify('Explain why the unused cash balance was not returned.', 'error');
+    }
+    if (activeExcess > 0 && !excessMethod) {
+      return notify('Select how the excess expense was covered.', 'error');
+    }
+
+    setLiquidationBusy(true);
+    try {
+      const returnProofPath = returnChoice === 'yes'
+        ? await uploadCashAdvanceDocument(returnProof, `${liquidationAdvanceId}/returns`)
+        : '';
+      await submitCashAdvanceLiquidation({
+        advanceId: liquidationAdvanceId,
+        items: expenseItems,
+        cashReturned: returnChoice === 'yes' ? Number(returnAmount) : 0,
+        returnProof: returnProofPath,
+        returnReceivedBy: returnReceivedBy.trim(),
+        differenceExplanation: returnChoice === 'no' ? differenceExplanation.trim() : '',
+        excessSettlementMethod: activeExcess > 0 ? excessMethod : '',
+        reimbursementRequested: activeExcess > 0 && excessMethod === 'Personally Shouldered' && reimbursementRequested,
+      });
+      await onRefresh();
+      setLiquidationAdvanceId(null);
+      setReturnChoice(null);
+      notify('Liquidation submitted. It remains open until Finance Admin verification.');
+    } catch (error) {
+      console.error('Unable to submit cash advance liquidation:', error);
+      notify(`Liquidation was not saved: ${error.message}`, 'error');
+    } finally {
+      setLiquidationBusy(false);
+    }
+  };
+
+  const finalizeLiquidation = async (liquidation) => {
+    if (isLocked) return notify('Jamboree is Archived. Transactions are locked.', 'error');
+    setBusyAction(liquidation.id);
+    try {
+      await finalizeCashAdvanceLiquidation(liquidation.id, reviewRemarks);
+      await onRefresh();
+      setReviewRemarks('');
+      notify('Liquidation verified and finalized.');
+    } catch (error) {
+      console.error('Unable to finalize cash advance liquidation:', error);
+      notify(`Liquidation was not finalized: ${error.message}`, 'error');
+    } finally {
+      setBusyAction('');
+    }
+  };
+
+  const updateReimbursement = async (reimbursement, status) => {
+    if (isLocked) return notify('Jamboree is Archived. Transactions are locked.', 'error');
+    setBusyAction(reimbursement.id);
+    try {
+      await updateCashAdvanceReimbursement(reimbursement.id, status, reviewRemarks);
+      await onRefresh();
+      setReviewRemarks('');
+      notify(`Reimbursement marked ${status.toLowerCase()}.`);
+    } catch (error) {
+      console.error('Unable to update reimbursement:', error);
+      notify(`Reimbursement update failed: ${error.message}`, 'error');
+    } finally {
+      setBusyAction('');
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h2 className="font-bold text-slate-800">Cash Advance & Liquidation Management</h2>
+            <p className="mt-1 text-xs text-slate-500">
+              Approval does not deduct funds. Cash is deducted from Scout Registration Collections only when Finance Admin records release.
+            </p>
+          </div>
+          <div className="rounded-lg bg-emerald-50 px-4 py-3 text-right">
+            <div className="text-xs font-semibold uppercase text-emerald-800">Available Scout Registration Collections</div>
+            <div className="mt-1 font-mono text-lg font-bold text-emerald-900">{formatPHP(availableCollections)}</div>
+          </div>
+        </div>
+
+        <form onSubmit={handleRequestSubmit} className="mt-5 space-y-4 border-t border-slate-100 pt-4">
+          <h3 className="text-sm font-bold text-slate-800">Submit Cash Advance Request</h3>
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
+            <label className="text-xs font-semibold text-slate-600">
+              Requester
+              <input value={profile.full_name} readOnly className="mt-1 w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-normal" />
+            </label>
+            <label className="text-xs font-semibold text-slate-600">
+              Recipient / Payee
+              <input
+                value={requestForm.recipient}
+                onChange={(event) => setRequestForm({ ...requestForm, recipient: event.target.value })}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal"
+                required
+              />
+            </label>
+            <label className="text-xs font-semibold text-slate-600">
+              Amount (PHP)
+              <input
+                type="number" min="0.01" step="0.01" value={requestForm.amount}
+                onChange={(event) => setRequestForm({ ...requestForm, amount: event.target.value })}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal"
+                required
+              />
+            </label>
+            <label className="text-xs font-semibold text-slate-600">
+              Expense Category
+              <select
+                value={requestForm.category}
+                onChange={(event) => setRequestForm({ ...requestForm, category: event.target.value })}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal"
+              >
+                {['Camp Logistics', 'Health & First Aid', 'Program & Awards', 'Food & Supplies', 'Transportation', 'Other Purchase'].map((category) => (
+                  <option key={category}>{category}</option>
+                ))}
+              </select>
+            </label>
+            <label className="text-xs font-semibold text-slate-600">
+              Funding Source
+              <input value="Scout Registration Collections" readOnly className="mt-1 w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-normal" />
+            </label>
+            <label className="text-xs font-semibold text-slate-600">
+              Date of Request
+              <input value={new Date().toLocaleDateString()} readOnly className="mt-1 w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-normal" />
+            </label>
+            <label className="text-xs font-semibold text-slate-600 md:col-span-2">
+              Purpose / Description
+              <textarea
+                value={requestForm.purpose}
+                onChange={(event) => setRequestForm({ ...requestForm, purpose: event.target.value })}
+                className="mt-1 min-h-20 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal"
+                required
+              />
+            </label>
+            <label className="text-xs font-semibold text-slate-600 md:col-span-2">
+              Remarks
+              <textarea
+                value={requestForm.remarks}
+                onChange={(event) => setRequestForm({ ...requestForm, remarks: event.target.value })}
+                className="mt-1 min-h-20 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal"
+              />
+            </label>
+            <DocumentUpload
+              label="Supporting document / acknowledgment"
+              file={requestDocument}
+              onChange={(event) => setRequestDocument(event.target.files?.[0] || null)}
+            />
+          </div>
+          <div className="flex justify-end">
+            <button disabled={requestBusy || isLocked} className="rounded-lg bg-[#115E34] px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60">
+              {requestBusy ? 'Submitting…' : 'Submit for Finance Admin Review'}
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+        <div className="border-b border-slate-200 p-4">
+          <h3 className="font-bold text-slate-800">Cash Advance Records</h3>
+          <p className="mt-1 text-xs text-slate-500">Each record retains approval, release, receipt, liquidation, and transaction history.</p>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[900px] text-left text-sm">
+            <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500">
+              <tr>
+                <th className="px-4 py-3">Reference / Date</th>
+                <th className="px-4 py-3">Recipient / Purpose</th>
+                <th className="px-4 py-3 text-right">Amount</th>
+                <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {advances.map((advance) => {
+                const liquidation = liquidations.find((item) => item.advanceId === advance.id);
+                const isExpanded = expandedAdvanceId === advance.dbId;
+                return (
+                  <React.Fragment key={advance.dbId}>
+                    <tr>
+                      <td className="px-4 py-3">
+                        <div className="font-mono font-semibold">{advance.id}</div>
+                        <div className="text-xs text-slate-500">{advance.requestDate}</div>
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="font-semibold">{advance.requester}</div>
+                        <div className="max-w-sm truncate text-xs text-slate-500">{advance.purpose}</div>
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono font-semibold">{formatPHP(advance.amount)}</td>
+                      <td className="px-4 py-3">
+                        <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-800">{advance.status}</span>
+                        {liquidation?.differenceFlagged && <div className="mt-1 text-xs font-semibold text-amber-700">Difference flagged</div>}
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setExpandedAdvanceId(isExpanded ? null : advance.dbId)}
+                            className="rounded border border-slate-300 px-2.5 py-1 text-xs font-semibold text-slate-700"
+                          >
+                            {isExpanded ? 'Close Details' : 'Open Details'}
+                          </button>
+                          {isFinanceAdmin && !isLocked && advance.status === 'Pending' && advance.requesterId !== profile.id && (
+                            <>
+                              <button type="button" disabled={Boolean(busyAction)} onClick={() => handleReview(advance, 'Approved')} className="rounded bg-emerald-700 px-2.5 py-1 text-xs font-semibold text-white disabled:opacity-50">Approve</button>
+                              <button type="button" disabled={Boolean(busyAction)} onClick={() => handleReview(advance, 'Rejected')} className="rounded bg-rose-600 px-2.5 py-1 text-xs font-semibold text-white disabled:opacity-50">Reject</button>
+                            </>
+                          )}
+                          {isFinanceAdmin && !isLocked && advance.status === 'Approved' && (
+                            <button
+                              type="button"
+                              onClick={() => { setReleaseAdvanceId(advance.dbId); setReleaseReceipt(null); }}
+                              className="rounded bg-amber-600 px-2.5 py-1 text-xs font-semibold text-white"
+                            >
+                              Record Release
+                            </button>
+                          )}
+                          {!isLocked && ['Open', 'Ongoing'].includes(advance.status) &&
+                            (advance.requesterId === profile.id || isFinanceAdmin) && (
+                            <button type="button" onClick={() => startLiquidation(advance)} className="rounded bg-emerald-700 px-2.5 py-1 text-xs font-semibold text-white">
+                              Submit Liquidation
+                            </button>
+                          )}
+                        </div>
+                        {releaseAdvanceId === advance.dbId && (
+                          <form onSubmit={(event) => handleRelease(event, advance)} className="mt-3 space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3">
+                            <p className="text-xs text-amber-900">Confirm funds were actually handed to {advance.requester}.</p>
+                            <DocumentUpload label="Release receipt / acknowledgment" required file={releaseReceipt} onChange={(event) => setReleaseReceipt(event.target.files?.[0] || null)} />
+                            <div className="flex gap-2">
+                              <button disabled={releaseBusy} className="rounded bg-amber-700 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">{releaseBusy ? 'Recording…' : 'Confirm Release'}</button>
+                              <button type="button" onClick={() => setReleaseAdvanceId(null)} className="rounded border border-slate-300 px-3 py-1.5 text-xs">Cancel</button>
+                            </div>
+                          </form>
+                        )}
+                      </td>
+                    </tr>
+                    {isExpanded && (
+                      <tr>
+                        <td colSpan="5" className="p-0">
+                          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
+                            <section role="dialog" aria-modal="true" aria-label={`Cash advance details ${advance.id}`} className="max-h-full w-full max-w-6xl overflow-y-auto rounded-xl bg-slate-50 p-4 shadow-xl">
+                              <div className="mb-4 flex items-center justify-between gap-3">
+                                <h3 className="text-lg font-bold text-slate-900">Cash Advance Details · {advance.id}</h3>
+                                <button type="button" onClick={() => setExpandedAdvanceId(null)} className="rounded border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold">Close</button>
+                              </div>
+                          <div className="grid gap-4 lg:grid-cols-2">
+                            <div className="space-y-3 rounded-lg border border-slate-200 bg-white p-4">
+                              <h4 className="font-bold text-slate-800">Cash Advance Details</h4>
+                              <div className="grid grid-cols-2 gap-2 text-xs">
+                                <span className="text-slate-500">Recipient</span><strong>{advance.requester}</strong>
+                                <span className="text-slate-500">Original amount released</span><strong>{formatPHP(advance.amount)}</strong>
+                                <span className="text-slate-500">Funding source</span><strong>Scout Registration Collections</strong>
+                                <span className="text-slate-500">Date requested</span><strong>{advance.requestDate}</strong>
+                                <span className="text-slate-500">Date released</span><strong>{advance.releasedAt ? new Date(advance.releasedAt).toLocaleString() : 'Not released'}</strong>
+                                <span className="text-slate-500">Released by</span><strong>{advance.releasedByName || (advance.releasedAt ? 'Finance Admin' : '—')}</strong>
+                                <span className="text-slate-500">Approval recorded</span><strong>{advance.reviewedAt ? `${advance.reviewedByName || 'Finance Admin'} · ${new Date(advance.reviewedAt).toLocaleString()}` : 'Not reviewed'}</strong>
+                                <span className="text-slate-500">Current status</span><strong>{advance.status}</strong>
+                              </div>
+                              <p className="text-xs"><strong>Purpose:</strong> {advance.purpose}</p>
+                              {advance.remarks && <p className="text-xs"><strong>Remarks:</strong> {advance.remarks}</p>}
+                              <div className="space-y-1">
+                                <div><DocumentLink path={advance.supportingDocument} label="request document" /></div>
+                                <div><DocumentLink path={advance.releaseReceipt} label="release receipt" /></div>
+                                <div>{advance.crvNo && <span className="text-xs"><strong>CRV:</strong> {advance.crvNo}</span>}</div>
+                              </div>
+                            </div>
+
+                            <div className="space-y-3 rounded-lg border border-slate-200 bg-white p-4">
+                              <h4 className="font-bold text-slate-800">Transaction History</h4>
+                              <ol className="space-y-2">
+                                {history.filter((entry) => entry.advanceId === advance.dbId).map((entry) => (
+                                  <li key={entry.id} className="border-l-2 border-emerald-600 pl-3 text-xs">
+                                    <div className="font-semibold">{entry.event}</div>
+                                    <div className="text-slate-500">{new Date(entry.createdAt).toLocaleString()} · {entry.actorName || (entry.actorId === profile.id ? profile.full_name : entry.actorId || 'System')}</div>
+                                    {Object.keys(entry.details).length > 0 && <div className="mt-0.5 text-slate-600">{JSON.stringify(entry.details)}</div>}
+                                  </li>
+                                ))}
+                                {transactions.filter((entry) => entry.advanceId === advance.dbId).map((entry) => (
+                                  <li key={entry.id} className="border-l-2 border-blue-500 pl-3 text-xs">
+                                    <div className="font-semibold">{entry.type} · {formatPHP(entry.amount)}</div>
+                                    <div className="text-slate-500">{new Date(entry.createdAt).toLocaleString()} · {entry.actorName || 'Staff'} · {entry.notes}</div>
+                                  </li>
+                                ))}
+                              </ol>
+                            </div>
+                          </div>
+
+                          {liquidation && (
+                            <div className="mt-4 space-y-3 rounded-lg border border-slate-200 bg-white p-4">
+                              <div className="flex flex-wrap items-start justify-between gap-3">
+                                <div>
+                                  <h4 className="font-bold text-slate-800">Liquidation · {liquidation.status}</h4>
+                                  <p className="mt-1 text-xs text-slate-500">Submitted {liquidation.submittedAt ? new Date(liquidation.submittedAt).toLocaleString() : liquidation.dateSubmitted}</p>
+                                  {liquidation.reviewedAt && <p className="mt-1 text-xs text-slate-500">Verified by {liquidation.reviewedByName || 'Finance Admin'} · {new Date(liquidation.reviewedAt).toLocaleString()}</p>}
+                                </div>
+                                <div className="text-right text-xs">
+                                  <div>{liquidation.status === 'Liquidated' ? 'Verified actual expenses' : 'Submitted expenses'}: <strong>{formatPHP(liquidation.items.reduce((sum, item) => sum + item.amount, 0))}</strong></div>
+                                  <div>Unused balance returned: <strong>{formatPHP(liquidation.cashReturned)}</strong></div>
+                                  <div>Excess expenses: <strong>{formatPHP(liquidation.excessAmount)}</strong></div>
+                                  {liquidation.excessSettlementMethod && <div>Excess covered by: <strong>{liquidation.excessSettlementMethod}</strong></div>}
+                                  {liquidation.reimbursementStatus && <div>Reimbursement: <strong>{liquidation.reimbursementStatus}</strong></div>}
+                                </div>
+                              </div>
+                              {liquidation.differenceFlagged && (
+                                <p className="rounded bg-amber-50 p-2 text-xs text-amber-900">
+                                  Balance difference flagged for Finance Admin review: {liquidation.differenceExplanation}
+                                </p>
+                              )}
+                              {liquidation.returnReceivedBy && (
+                                <p className="text-xs">Cash return verified by <strong>{liquidation.returnReceivedBy}</strong> · <DocumentLink path={liquidation.returnProof} label="return proof" /></p>
+                              )}
+                              <div className="overflow-x-auto">
+                                <table className="w-full min-w-[650px] text-left text-xs">
+                                  <thead className="bg-slate-50 text-slate-500">
+                                    <tr><th className="p-2">Date</th><th className="p-2">Expense</th><th className="p-2 text-right">Amount</th><th className="p-2">Receipt</th><th className="p-2">Remarks</th></tr>
+                                  </thead>
+                                  <tbody className="divide-y divide-slate-100">
+                                    {liquidation.items.map((item) => (
+                                      <tr key={item.id}>
+                                        <td className="p-2">{item.date}</td>
+                                        <td className="p-2">{item.description}</td>
+                                        <td className="p-2 text-right font-mono">{formatPHP(item.amount)}</td>
+                                        <td className="p-2"><DocumentLink path={item.receipt} label="receipt" /></td>
+                                        <td className="p-2">{item.remarks || '—'}</td>
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                              </div>
+                              {isFinanceAdmin && !isLocked && liquidation.status === 'Submitted' && (
+                                <div className="flex flex-wrap items-end gap-2 border-t border-slate-100 pt-3">
+                                  <label className="min-w-64 flex-1 text-xs font-semibold text-slate-600">
+                                    Finance review remarks
+                                    <input value={reviewRemarks} onChange={(event) => setReviewRemarks(event.target.value)} className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 font-normal" />
+                                  </label>
+                                  <button type="button" disabled={Boolean(busyAction)} onClick={() => finalizeLiquidation(liquidation)} className="rounded bg-emerald-700 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">
+                                    Verify & Finalize
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          )}
+
+                          {reimbursements.filter((item) => item.advanceId === advance.dbId).map((reimbursement) => (
+                            <div key={reimbursement.id} className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-violet-200 bg-violet-50 p-3 text-xs">
+                              <div><strong>Excess reimbursement:</strong> {formatPHP(reimbursement.amount)} · Status: <strong>{reimbursement.status}</strong>{reimbursement.reviewedByName && ` · ${reimbursement.reviewedByName}`}</div>
+                              {isFinanceAdmin && !isLocked && reimbursement.status !== 'Paid' && reimbursement.status !== 'Rejected' && (
+                                <div className="flex gap-2">
+                                  {reimbursement.status === 'Pending' && <button type="button" disabled={Boolean(busyAction)} onClick={() => updateReimbursement(reimbursement, 'Approved')} className="rounded bg-emerald-700 px-2.5 py-1.5 font-semibold text-white">Approve</button>}
+                                  {reimbursement.status === 'Approved' && <button type="button" disabled={Boolean(busyAction)} onClick={() => updateReimbursement(reimbursement, 'Paid')} className="rounded bg-blue-700 px-2.5 py-1.5 font-semibold text-white">Mark Paid</button>}
+                                  <button type="button" disabled={Boolean(busyAction)} onClick={() => updateReimbursement(reimbursement, 'Rejected')} className="rounded bg-rose-600 px-2.5 py-1.5 font-semibold text-white">Reject</button>
+                                </div>
+                              )}
+                            </div>
+                          ))}
+                            </section>
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                  </React.Fragment>
+                );
+              })}
+              {advances.length === 0 && <tr><td colSpan="5" className="px-4 py-8 text-center text-sm text-slate-500">No cash advance requests yet.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {liquidationAdvanceId && selectedAdvance && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4" role="presentation">
+          <form onSubmit={handleSubmitLiquidation} className="max-h-[92vh] w-full max-w-4xl space-y-4 overflow-y-auto rounded-xl bg-white p-5 shadow-xl">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h3 className="font-bold text-slate-900">Submit Liquidation · {selectedAdvance.id}</h3>
+                <p className="mt-1 text-xs text-slate-500">Original advance: {formatPHP(selectedAdvance.amount)}</p>
+              </div>
+              <button type="button" onClick={() => setLiquidationAdvanceId(null)} className="rounded border border-slate-300 px-3 py-1.5 text-sm">Close</button>
+            </div>
+            {expenseItems.map((item, index) => (
+              <fieldset key={index} className="grid grid-cols-1 gap-3 rounded-lg border border-slate-200 p-3 md:grid-cols-2 xl:grid-cols-4">
+                <legend className="px-1 text-xs font-bold text-slate-700">Expense {index + 1}</legend>
+                <label className="text-xs font-semibold text-slate-600">Expense date
+                  <input type="date" value={item.date} onChange={(event) => updateExpense(index, 'date', event.target.value)} className="mt-1 w-full rounded border border-slate-300 px-2 py-2 text-sm font-normal" required />
+                </label>
+                <label className="text-xs font-semibold text-slate-600">Amount (PHP)
+                  <input type="number" min="0.01" step="0.01" value={item.amount} onChange={(event) => updateExpense(index, 'amount', event.target.value)} className="mt-1 w-full rounded border border-slate-300 px-2 py-2 text-sm font-normal" required />
+                </label>
+                <label className="text-xs font-semibold text-slate-600 xl:col-span-2">Description
+                  <input value={item.description} onChange={(event) => updateExpense(index, 'description', event.target.value)} className="mt-1 w-full rounded border border-slate-300 px-2 py-2 text-sm font-normal" required />
+                </label>
+                <label className="text-xs font-semibold text-slate-600 md:col-span-2">Remarks
+                  <input value={item.remarks} onChange={(event) => updateExpense(index, 'remarks', event.target.value)} className="mt-1 w-full rounded border border-slate-300 px-2 py-2 text-sm font-normal" />
+                </label>
+                <DocumentUpload
+                  label="Expense receipt / supporting document"
+                  required
+                  file={item.receiptName ? { name: item.receiptName } : null}
+                  onChange={(event) => uploadExpenseReceipt(index, event.target.files?.[0])}
+                />
+                {expenseItems.length > 1 && (
+                  <button type="button" onClick={() => setExpenseItems((items) => items.filter((_, itemIndex) => itemIndex !== index))} className="self-end text-left text-xs font-semibold text-rose-700 underline">Remove expense</button>
+                )}
+              </fieldset>
+            ))}
+            <button type="button" onClick={() => setExpenseItems((items) => [...items, emptyExpense()])} className="rounded border border-emerald-700 px-3 py-2 text-xs font-semibold text-emerald-800">+ Add Expense</button>
+
+            <div className="grid gap-2 rounded-lg bg-slate-50 p-3 text-sm sm:grid-cols-3">
+              <div>Total actual expenses: <strong>{formatPHP(amountTotals.expenses)}</strong></div>
+              <div>Unused balance: <strong>{formatPHP(activeExpectedReturn)}</strong></div>
+              <div>Excess expenses: <strong>{formatPHP(activeExcess)}</strong></div>
+            </div>
+
+            {activeExpectedReturn > 0 && (
+              <div className="rounded-lg border border-amber-200 bg-amber-50 p-4">
+                <p className="text-sm font-bold text-amber-950">Is there any remaining cash balance or change from this cash advance?</p>
+                <div className="mt-3 flex gap-2">
+                  <button type="button" onClick={() => setReturnChoice('yes')} className={`rounded px-3 py-1.5 text-xs font-semibold ${returnChoice === 'yes' ? 'bg-emerald-700 text-white' : 'border border-slate-300 bg-white'}`}>Yes, returned</button>
+                  <button type="button" onClick={() => setReturnChoice('no')} className={`rounded px-3 py-1.5 text-xs font-semibold ${returnChoice === 'no' ? 'bg-rose-700 text-white' : 'border border-slate-300 bg-white'}`}>No</button>
+                </div>
+                {returnChoice === 'yes' && (
+                  <div className="mt-3 grid gap-3 md:grid-cols-3">
+                    <label className="text-xs font-semibold text-slate-600">Exact amount returned (PHP)
+                      <input type="number" min="0" step="0.01" value={returnAmount} onChange={(event) => setReturnAmount(event.target.value)} className="mt-1 w-full rounded border border-slate-300 px-2 py-2 text-sm font-normal" required />
+                    </label>
+                    <label className="text-xs font-semibold text-slate-600">Received and verified by
+                      <input value={returnReceivedBy} onChange={(event) => setReturnReceivedBy(event.target.value)} className="mt-1 w-full rounded border border-slate-300 px-2 py-2 text-sm font-normal" required />
+                    </label>
+                    <DocumentUpload label="Proof of return / acknowledgment" required file={returnProof} onChange={(event) => setReturnProof(event.target.files?.[0] || null)} />
+                  </div>
+                )}
+                {returnChoice === 'no' && (
+                  <label className="mt-3 block text-xs font-semibold text-slate-600">Explain the difference for Finance Admin review
+                    <textarea value={differenceExplanation} onChange={(event) => setDifferenceExplanation(event.target.value)} className="mt-1 min-h-16 w-full rounded border border-slate-300 px-2 py-2 text-sm font-normal" required />
+                  </label>
+                )}
+              </div>
+            )}
+
+            {activeExcess > 0 && (
+              <div className="space-y-3 rounded-lg border border-violet-200 bg-violet-50 p-4">
+                <p className="text-sm font-bold text-violet-950">How was the excess expense of {formatPHP(activeExcess)} covered?</p>
+                <div className="grid gap-2 sm:grid-cols-3">
+                  {['Personally Shouldered', 'Council Payable', 'Settled'].map((method) => (
+                    <label key={method} className="flex items-center gap-2 rounded border border-violet-200 bg-white p-2 text-xs">
+                      <input type="radio" name="excess-method" value={method} checked={excessMethod === method} onChange={() => setExcessMethod(method)} required />
+                      {method}
+                    </label>
+                  ))}
+                </div>
+                {excessMethod === 'Personally Shouldered' && (
+                  <label className="flex items-center gap-2 text-xs">
+                    <input type="checkbox" checked={reimbursementRequested} onChange={(event) => setReimbursementRequested(event.target.checked)} />
+                    Request separate reimbursement tracking
+                  </label>
+                )}
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
+              <button type="button" onClick={() => setLiquidationAdvanceId(null)} className="rounded border border-slate-300 px-4 py-2 text-sm font-semibold">Cancel</button>
+              <button disabled={liquidationBusy} className="rounded bg-[#115E34] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{liquidationBusy ? 'Submitting…' : 'Submit Liquidation'}</button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}

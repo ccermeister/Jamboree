@@ -10,14 +10,11 @@ import {
 } from 'recharts';
 import { formatPHP, numberToWordsPHP } from './lib/utils';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
+import CashAdvanceManagement from './components/CashAdvanceManagement';
 import {
-  createCashAdvance,
-  liquidateCashAdvance,
   loadJamboreeData,
   registerContingent,
-  releaseCashAdvance,
   resetJamboreeRecords,
-  reviewCashAdvance,
   saveJamboreeStatus,
   saveRegistrationRates,
   saveTokenCategory,
@@ -34,12 +31,12 @@ const INITIAL_SETTINGS = {
 };
 
 const INITIAL_RATES = {
-  'Kid Scouts': 450,
+  'Kid Scouts': 500,
   'Kab Scouts': 500,
-  'Boy Scouts': 600,
-  'Senior Scouts': 650,
-  'Rover Scouts': 700,
-  'Unit Leader': 550,
+  'Boy Scouts': 500,
+  'Senior Scouts': 500,
+  'Rover Scouts': 500,
+  'Unit Leader': 500,
 };
 const REGISTRATION_TEMPLATE_HEADERS = ['Full Name', 'Age', 'Gender', 'Section'];
 const REGISTRATION_SECTIONS = Object.keys(INITIAL_RATES);
@@ -92,6 +89,9 @@ export default function App() {
   const [accounts, setAccounts] = useState(INITIAL_ACCOUNTS);
   const [advances, setAdvances] = useState(INITIAL_ADVANCES);
   const [liquidations, setLiquidations] = useState(INITIAL_LIQUIDATIONS);
+  const [cashAdvanceTransactions, setCashAdvanceTransactions] = useState([]);
+  const [cashAdvanceReimbursements, setCashAdvanceReimbursements] = useState([]);
+  const [cashAdvanceHistory, setCashAdvanceHistory] = useState([]);
   const [auditLogs, setAuditLogs] = useState([
     { id: 1, timestamp: '2026-11-14 08:30:12', actor: 'System Administrator', action: 'SYSTEM_INIT', details: 'Initialized 2026 Agusan Council Joint Scouting Jamboree workspace' },
   ]);
@@ -113,11 +113,6 @@ export default function App() {
   const [expandedGroupId, setExpandedGroupId] = useState(null);
   const [importNotice, setImportNotice] = useState('');
   const rosterFileInput = useRef(null);
-
-  // Cash Advance Form
-  const [caForm, setCaForm] = useState({
-    requester: '', category: 'Camp Logistics', purpose: '', amount: '', dateNeeded: '2026-11-19'
-  });
 
   const isLocked = settings.status === 'Archived';
 
@@ -141,6 +136,9 @@ export default function App() {
     setAccounts(data.accounts);
     setAdvances(data.advances);
     setLiquidations(data.liquidations);
+    setCashAdvanceTransactions(data.cashAdvanceTransactions);
+    setCashAdvanceReimbursements(data.cashAdvanceReimbursements);
+    setCashAdvanceHistory(data.cashAdvanceHistory);
     setAuditLogs(data.auditLogs);
     return data;
   };
@@ -211,7 +209,6 @@ export default function App() {
         if (!data.is_active) throw new Error('This account is inactive. Ask a System Administrator for access.');
         setProfile(data);
         setActiveRole(data.role);
-        setCaForm((form) => ({ ...form, requester: data.full_name }));
         await refreshWorkspace(data);
       })
       .catch((error) => {
@@ -270,7 +267,6 @@ export default function App() {
       setExpandedGroupId(null);
       setRegistrationConfirmation(null);
       setImportNotice('');
-      setCaForm({ requester: profile.full_name, category: 'Camp Logistics', purpose: '', amount: '', dateNeeded: '2026-11-19' });
       await logAudit('SYSTEM_RESET', 'Cleared system records and reset account balances to zero');
       notify('All system records were cleared and balances reset to zero.');
     } catch (error) {
@@ -547,110 +543,6 @@ export default function App() {
     }
   };
 
-  const handleSubmitCashAdvance = async (event) => {
-    event.preventDefault();
-    if (isLocked) return notify('Jamboree is Archived. Transactions are locked.', 'error');
-
-    const purpose = caForm.purpose.trim();
-    const amount = Number(caForm.amount);
-    if (!purpose || !caForm.category || !caForm.dateNeeded) {
-      return notify('Complete the category, description, amount, and date needed.', 'error');
-    }
-    if (!Number.isFinite(amount) || amount <= 0) {
-      return notify('Enter a valid cash advance amount greater than zero.', 'error');
-    }
-
-    try {
-      const request = await createCashAdvance({
-        purpose,
-        amount,
-        dateNeeded: caForm.dateNeeded,
-        category: caForm.category,
-      });
-      await refreshWorkspace();
-      await logAudit('CASH_ADVANCE_REQUEST', `Submitted ${request.request_no} for ${formatPHP(amount)}: ${purpose}`);
-      setCaForm({ requester: profile.full_name, category: 'Camp Logistics', purpose: '', amount: '', dateNeeded: '2026-11-19' });
-      notify(`Cash advance request ${request.request_no} submitted for approval.`);
-    } catch (error) {
-      console.error('Unable to submit cash advance:', error);
-      notify(`Cash advance request was not saved: ${error.message}`, 'error');
-    }
-  };
-
-  // Cash Advance Approval & Release
-  const handleApproveAdvance = async (ca, decision) => {
-    if (activeRole !== 'Finance Admin' && activeRole !== 'System Administrator') {
-      return notify('Only Finance Admin can approve or reject cash advances.', 'error');
-    }
-    if (ca.status !== 'Pending') return notify('Only pending cash advances can be reviewed.', 'error');
-    try {
-      const accountId = await reviewCashAdvance(ca.dbId, decision);
-      await refreshWorkspace();
-      if (decision === 'Approved') {
-        const accountName = accounts.find((account) => account.id === accountId)?.name || 'cash account';
-        await logAudit('CASH_ADVANCE_FUNDS_RESERVED', `Reserved ${formatPHP(ca.amount)} from ${accountName} for ${ca.id}`);
-      }
-      await logAudit('CASH_ADVANCE_REVIEW', `${decision} ${ca.id} (${formatPHP(ca.amount)})`);
-      notify(`Cash advance ${ca.id} marked as ${decision}.`);
-    } catch (error) {
-      console.error('Unable to review cash advance:', error);
-      notify(`Cash advance review failed: ${error.message}`, 'error');
-    }
-  };
-
-  const handleReleaseAdvance = async (ca) => {
-    if (activeRole !== 'Cash Custodian' && activeRole !== 'System Administrator') {
-      return notify('Only Cash Custodian can release approved cash advances.', 'error');
-    }
-    if (ca.status !== 'Approved') {
-      return notify('Only an approved cash advance can be released.', 'error');
-    }
-    if (ca.crvNo) {
-      return notify(`A Cash Release Voucher has already been issued for ${ca.id}.`, 'error');
-    }
-    try {
-      const crvSerial = await releaseCashAdvance(ca.dbId);
-      const workspace = await refreshWorkspace();
-      const crv = workspace.crvs.find((item) => item.crvNo === crvSerial);
-      if (crv) setSelectedCrv(crv);
-      await logAudit('CASH_ADVANCE_RELEASE', `Released ${ca.id} with ${crvSerial}`);
-      notify(`Cash released for ${ca.id} with ${crvSerial}.`);
-    } catch (error) {
-      console.error('Unable to release cash advance:', error);
-      notify(`Cash advance release failed: ${error.message}`, 'error');
-    }
-  };
-
-  const handleUpdateCashReturned = (advanceId, value) => {
-    setAdvances((prev) => prev.map((item) =>
-      item.id === advanceId ? { ...item, cashReturned: value } : item
-    ));
-  };
-
-  const handleLiquidateAdvance = async (ca) => {
-    if (activeRole !== 'Finance Admin' && activeRole !== 'System Administrator') {
-      return notify('Only Finance Admin can confirm a cash advance liquidation.', 'error');
-    }
-    if (!['Released', 'Partially Liquidated'].includes(ca.status)) {
-      return notify('Only released cash advances can be liquidated.', 'error');
-    }
-
-    const cashReturned = Number(ca.cashReturned);
-    if (String(ca.cashReturned ?? '').trim() === '' || !Number.isFinite(cashReturned) || cashReturned < 0 || cashReturned > ca.amount) {
-      return notify(`Enter a cash return from ₱0.00 to ${formatPHP(ca.amount)}.`, 'error');
-    }
-    try {
-      await liquidateCashAdvance(ca.dbId, cashReturned);
-      await refreshWorkspace();
-      const fundingAccount = accounts.find((account) => account.id === ca.accountId);
-      await logAudit('CASH_ADVANCE_LIQUIDATION', `Liquidated ${ca.id}; returned ${formatPHP(cashReturned)} to ${fundingAccount?.name || 'funds'}`);
-      notify(`${ca.id} marked liquidated. ${formatPHP(cashReturned)} returned to funds.`);
-    } catch (error) {
-      console.error('Unable to liquidate cash advance:', error);
-      notify(`Cash advance liquidation failed: ${error.message}`, 'error');
-    }
-  };
-
   const handleJamboreeStatusChange = async (status) => {
     if (activeRole !== 'System Administrator') {
       return notify('Only System Administrator can change Jamboree status.', 'error');
@@ -742,13 +634,7 @@ export default function App() {
     { id: 'dashboard', label: 'Executive Dashboard', icon: LayoutDashboard },
     { id: 'registration', label: 'Registrations & Contingents', icon: Users },
     { id: 'pricing', label: 'Registration Pricing', icon: Banknote },
-    { id: 'crv', label: 'CRV Release Register', icon: Receipt },
-    { id: 'donations', label: 'Donations & Sponsorships', icon: HeartHandshake },
-    { id: 'tokens', label: 'Tokens & Kits Inventory', icon: Award },
-    { id: 'advances', label: 'Cash Advances', icon: Banknote },
-    { id: 'liquidations', label: 'Liquidations & Returns', icon: FileCheck2 },
-    { id: 'accounts', label: 'Cash Accounts & Ledger', icon: Landmark },
-    { id: 'reports', label: 'Financial Statements', icon: FileBarChart2 },
+    { id: 'advances', label: 'Cash Advances & Liquidations', icon: Banknote },
     { id: 'settings', label: 'Jamboree & Audit Setup', icon: Settings },
   ];
 
@@ -1608,237 +1494,20 @@ export default function App() {
             </div>
           )}
 
-          {/* CASH ADVANCES */}
           {activeTab === 'advances' && (
-            <div className="space-y-4">
-              <form onSubmit={handleSubmitCashAdvance} className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4">
-                <div>
-                  <h2 className="font-bold text-slate-800">New Cash Advance / Purchase Request</h2>
-                  <p className="text-xs text-slate-500 mt-1">Approval reserves the amount from available funds. After release, record the returned cash when liquidating to add it back to the funding account.</p>
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-3">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">Requester</label>
-                    <input
-                      type="text"
-                      aria-label="Cash advance requester"
-                      value={profile?.full_name || ''}
-                      readOnly
-                      className="w-full border border-slate-300 rounded-lg bg-slate-50 px-3 py-2 text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">Request Category</label>
-                    <select
-                      aria-label="Cash advance category"
-                      value={caForm.category}
-                      onChange={(event) => setCaForm({ ...caForm, category: event.target.value })}
-                      className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
-                    >
-                      <option>Camp Logistics</option>
-                      <option>Health & First Aid</option>
-                      <option>Program & Awards</option>
-                      <option>Food & Supplies</option>
-                      <option>Transportation</option>
-                      <option>Other Purchase</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">Amount (PHP)</label>
-                    <input
-                      type="number"
-                      aria-label="Cash advance amount"
-                      min="0.01"
-                      step="0.01"
-                      value={caForm.amount}
-                      onChange={(event) => setCaForm({ ...caForm, amount: event.target.value })}
-                      className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
-                      required
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">Date Needed</label>
-                    <input
-                      type="date"
-                      aria-label="Cash advance date needed"
-                      value={caForm.dateNeeded}
-                      onChange={(event) => setCaForm({ ...caForm, dateNeeded: event.target.value })}
-                      className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
-                      required
-                    />
-                  </div>
-                  <div className="xl:row-span-2">
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">Description / Purpose</label>
-                    <textarea
-                      aria-label="Cash advance description"
-                      value={caForm.purpose}
-                      onChange={(event) => setCaForm({ ...caForm, purpose: event.target.value })}
-                      placeholder="What will the cash advance or purchase be used for?"
-                      className="w-full min-h-24 border border-slate-300 rounded-lg px-3 py-2 text-sm"
-                      required
-                    />
-                  </div>
-                </div>
-                <div className="flex justify-end">
-                  <button type="submit" className="bg-[#115E34] hover:bg-[#0A361E] text-white font-semibold px-4 py-2.5 rounded-lg text-sm">
-                    Submit Request for Approval
-                  </button>
-                </div>
-              </form>
-
-              <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-                <div className="p-4 border-b border-slate-200">
-                  <h2 className="font-bold text-slate-800">Cash Advance Requests & Disbursement Controls</h2>
-                  <p className="text-xs text-slate-500">Approval reserves funds. Release issues a Cash Release Voucher; Finance Admin records liquidation and returned cash.</p>
-              </div>
-              <table className="w-full text-left text-sm">
-                <thead className="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-500">
-                  <tr>
-                    <th className="px-4 py-3">Ref ID</th>
-                    <th className="px-4 py-3">Requester</th>
-                    <th className="px-4 py-3">Purpose</th>
-                    <th className="px-4 py-3 text-right">Amount</th>
-                    <th className="px-4 py-3">Status</th>
-                    <th className="px-4 py-3">Cash Returned</th>
-                    <th className="px-4 py-3">Workflow Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {advances.map((ca) => (
-                    <tr key={ca.id}>
-                      <td className="px-4 py-3 font-mono font-semibold">{ca.id}</td>
-                      <td className="px-4 py-3">{ca.requester}</td>
-                      <td className="px-4 py-3">{ca.purpose}</td>
-                      <td className="px-4 py-3 text-right font-mono font-semibold">{formatPHP(ca.amount)}</td>
-                      <td className="px-4 py-3">
-                        <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-800">
-                          {ca.status} {ca.crvNo ? `(${ca.crvNo})` : ''}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3">
-                        {['Released', 'Partially Liquidated'].includes(ca.status) && (
-                          <input
-                            type="number"
-                            aria-label={`${ca.id} cash returned`}
-                            min="0"
-                            max={ca.amount}
-                            step="0.01"
-                            value={ca.cashReturned ?? 0}
-                            onChange={(event) => handleUpdateCashReturned(ca.id, event.target.value)}
-                            disabled={!['Finance Admin', 'System Administrator'].includes(activeRole)}
-                            className="w-32 border border-slate-300 rounded-lg px-2 py-1.5 text-sm disabled:bg-slate-50"
-                          />
-                        )}
-                        {ca.status === 'Fully Liquidated' && (
-                          <span className="text-sm font-mono text-emerald-800">{formatPHP(ca.cashReturned ?? 0)}</span>
-                        )}
-                        {['Pending', 'Approved', 'Rejected'].includes(ca.status) && <span className="text-xs text-slate-400">—</span>}
-                      </td>
-                      <td className="px-4 py-3 space-x-2">
-                        {ca.status === 'Pending' && (
-                          <>
-                            <button
-                              onClick={() => handleApproveAdvance(ca, 'Approved')}
-                              disabled={ca.requesterId === profile.id}
-                              title={ca.requesterId === profile.id ? 'A requester cannot review their own cash advance.' : undefined}
-                              className="px-2.5 py-1 bg-emerald-700 text-white text-xs rounded font-semibold disabled:opacity-50"
-                            >
-                              Approve
-                            </button>
-                            <button
-                              onClick={() => handleApproveAdvance(ca, 'Rejected')}
-                              disabled={ca.requesterId === profile.id}
-                              title={ca.requesterId === profile.id ? 'A requester cannot review their own cash advance.' : undefined}
-                              className="px-2.5 py-1 bg-rose-600 text-white text-xs rounded font-semibold disabled:opacity-50"
-                            >
-                              Reject
-                            </button>
-                          </>
-                        )}
-                        {ca.status === 'Approved' && (
-                          <button onClick={() => handleReleaseAdvance(ca)} className="px-2.5 py-1 bg-amber-600 text-white text-xs rounded font-semibold">
-                            Release Cash & Print CRV
-                          </button>
-                        )}
-                        {['Released', 'Partially Liquidated'].includes(ca.status) && (
-                          <button
-                            onClick={() => handleLiquidateAdvance(ca)}
-                            disabled={!['Finance Admin', 'System Administrator'].includes(activeRole)}
-                            className="px-2.5 py-1 bg-emerald-700 text-white text-xs rounded font-semibold disabled:bg-slate-400"
-                          >
-                            Mark Liquidated
-                          </button>
-                        )}
-                        {ca.status === 'Fully Liquidated' && (
-                          <span className="text-xs font-semibold text-emerald-800">Liquidated</span>
-                        )}
-                        {ca.crvNo && (
-                          <button
-                            onClick={() => {
-                              const voucher = crvs.find((item) => item.crvNo === ca.crvNo);
-                              if (!voucher) return notify(`Voucher ${ca.crvNo} could not be found.`, 'error');
-                              setSelectedCrv(voucher);
-                            }}
-                            className="px-2.5 py-1 border border-emerald-700 text-emerald-800 text-xs rounded font-semibold"
-                          >
-                            Print CRV
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              </div>
-            </div>
-          )}
-
-          {/* LIQUIDATIONS */}
-          {activeTab === 'liquidations' && (
-            <div className="space-y-4">
-              {liquidations.map((liq) => {
-                const acceptedTotal = liq.items.filter((i) => i.status === 'Accepted').reduce((s, i) => s + i.amount, 0);
-                const unusedReturn = liq.advanceAmount - acceptedTotal;
-                return (
-                  <div key={liq.id} className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-                    <div className="flex flex-wrap justify-between items-center border-b border-slate-200 pb-3 mb-3">
-                      <div>
-                        <div className="font-bold text-slate-800">{liq.id} — Linked to {liq.advanceId} ({liq.crvNo})</div>
-                        <div className="text-xs text-slate-500">Requester: {liq.requester} • Advance: {formatPHP(liq.advanceAmount)}</div>
-                      </div>
-                      <div className="text-right text-sm">
-                        <div>Liquidation Status: <span className="font-semibold">{liq.status}</span></div>
-                        <div>Accepted Expenses: <span className="font-mono font-bold text-emerald-800">{formatPHP(acceptedTotal)}</span></div>
-                        <div>Unused Cash Return Due (based on accepted expenses): <span className="font-mono font-bold text-amber-700">{formatPHP(unusedReturn)}</span></div>
-                        <div>Cash Returned to Fund: <span className="font-mono font-bold text-emerald-800">{formatPHP(liq.cashReturned ?? 0)}</span></div>
-                      </div>
-                    </div>
-                    <table className="w-full text-left text-sm">
-                      <thead className="bg-slate-50 text-xs uppercase text-slate-500">
-                        <tr>
-                          <th className="px-3 py-2">Date</th>
-                          <th className="px-3 py-2">Category</th>
-                          <th className="px-3 py-2">Description & OR</th>
-                          <th className="px-3 py-2 text-right">Amount</th>
-                          <th className="px-3 py-2">Status</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {liq.items.map((item) => (
-                          <tr key={item.id}>
-                            <td className="px-3 py-2">{item.date}</td>
-                            <td className="px-3 py-2">{item.category}</td>
-                            <td className="px-3 py-2">{item.description}</td>
-                            <td className="px-3 py-2 text-right font-mono">{formatPHP(item.amount)}</td>
-                            <td className="px-3 py-2">{item.status}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                );
-              })}
-            </div>
+            <CashAdvanceManagement
+              advances={advances}
+              liquidations={liquidations}
+              transactions={cashAdvanceTransactions}
+              reimbursements={cashAdvanceReimbursements}
+              history={cashAdvanceHistory}
+              registrationCollections={metrics.totalCollected}
+              profile={profile}
+              activeRole={activeRole}
+              isLocked={isLocked}
+              onRefresh={refreshWorkspace}
+              notify={notify}
+            />
           )}
 
           {/* CASH ACCOUNTS */}

@@ -78,12 +78,12 @@ ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO public.fee_rates (category, amount)
 VALUES
-  ('Kid Scouts', 450),
+  ('Kid Scouts', 500),
   ('Kab Scouts', 500),
-  ('Boy Scouts', 600),
-  ('Senior Scouts', 650),
-  ('Rover Scouts', 700),
-  ('Unit Leader', 550)
+  ('Boy Scouts', 500),
+  ('Senior Scouts', 500),
+  ('Rover Scouts', 500),
+  ('Unit Leader', 500)
 ON CONFLICT (category) DO NOTHING;
 
 INSERT INTO public.cash_accounts (account_name, account_type, current_balance)

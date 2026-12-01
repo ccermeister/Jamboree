@@ -29,6 +29,9 @@ export async function loadJamboreeData(profile) {
     advancesResult,
     liquidationsResult,
     liquidationItemsResult,
+    cashAdvanceTransactionsResult,
+    cashAdvanceReimbursementsResult,
+    cashAdvanceHistoryResult,
     auditLogsResult,
   ] = await Promise.all([
     client.from('jamboree_settings').select('*').eq('id', 1).single(),
@@ -44,6 +47,9 @@ export async function loadJamboreeData(profile) {
     client.from('cash_advances').select('*').order('created_at', { ascending: false }),
     client.from('liquidations').select('*').order('created_at', { ascending: false }),
     client.from('liquidation_items').select('*'),
+    client.from('cash_advance_transactions').select('*').order('created_at', { ascending: false }),
+    client.from('cash_advance_reimbursements').select('*').order('created_at', { ascending: false }),
+    client.from('cash_advance_history').select('*').order('created_at', { ascending: false }),
     client.from('audit_logs').select('*').order('created_at', { ascending: false }).limit(200),
   ]);
 
@@ -60,6 +66,9 @@ export async function loadJamboreeData(profile) {
   const advancesRows = unwrap(advancesResult);
   const liquidationsRows = unwrap(liquidationsResult);
   const liquidationItemsRows = unwrap(liquidationItemsResult);
+  const cashAdvanceTransactionsRows = unwrap(cashAdvanceTransactionsResult);
+  const cashAdvanceReimbursementsRows = unwrap(cashAdvanceReimbursementsResult);
+  const cashAdvanceHistoryRows = unwrap(cashAdvanceHistoryResult);
   const auditLogsRows = unwrap(auditLogsResult);
 
   const paymentTotals = paymentsRows.reduce((totals, payment) => {
@@ -150,11 +159,21 @@ export async function loadJamboreeData(profile) {
       id: advance.request_no,
       dbId: advance.id,
       requesterId: advance.requester_id,
-      requester: profileNames.get(advance.requester_id) || `Staff (${advance.requester_id.slice(0, 8)})`,
+      requester: advance.recipient_name || profileNames.get(advance.requester_id) || `Staff (${advance.requester_id.slice(0, 8)})`,
       category: advance.expense_category,
       purpose: advance.purpose,
       amount: Number(advance.requested_amount),
       dateNeeded: advance.date_needed,
+      requestDate: advance.request_date,
+      supportingDocument: advance.supporting_document_url,
+      releaseReceipt: advance.release_receipt_url,
+      remarks: advance.remarks || '',
+      reviewedBy: advance.reviewed_by,
+      reviewedByName: advance.reviewed_by_name,
+      reviewedAt: advance.reviewed_at,
+      releasedBy: advance.released_by,
+      releasedByName: advance.released_by_name,
+      releasedAt: advance.released_at,
       status: advance.status,
       crvNo: advance.crv_serial,
       accountId: advance.cash_account_id,
@@ -165,6 +184,7 @@ export async function loadJamboreeData(profile) {
       const advance = advancesMap.get(liquidation.cash_advance_id);
       return {
         id: liquidation.id,
+        advanceDbId: liquidation.cash_advance_id,
         advanceId: advance?.request_no || liquidation.cash_advance_id,
         crvNo: liquidation.crv_serial,
         requester: advance
@@ -174,6 +194,20 @@ export async function loadJamboreeData(profile) {
         status: liquidation.status,
         cashReturned: Number(liquidation.cash_returned || 0),
         dateSubmitted: liquidation.liquidation_date,
+        submittedAt: liquidation.submitted_at,
+        submittedBy: liquidation.submitted_by,
+        submittedByName: liquidation.submitted_by_name,
+        reviewedAt: liquidation.reviewed_at,
+        reviewedBy: liquidation.reviewed_by,
+        reviewedByName: liquidation.reviewed_by_name,
+        returnProof: liquidation.return_proof_url,
+        returnReceivedBy: liquidation.return_received_by,
+        differenceExplanation: liquidation.difference_explanation,
+        differenceFlagged: liquidation.difference_flagged,
+        excessAmount: Number(liquidation.excess_amount || 0),
+        excessSettlementMethod: liquidation.excess_settlement_method,
+        reimbursementStatus: liquidation.reimbursement_status,
+        remarks: liquidation.remarks || '',
         items: liquidationItemsRows
           .filter((item) => item.liquidation_id === liquidation.id)
           .map((item) => ({
@@ -182,10 +216,45 @@ export async function loadJamboreeData(profile) {
             category: item.expense_category,
             description: item.description,
             amount: Number(item.amount),
+            receipt: item.receipt_url,
+            remarks: item.remarks || '',
             status: item.review_status,
           })),
       };
     }),
+    cashAdvanceTransactions: cashAdvanceTransactionsRows.map((transaction) => ({
+      id: transaction.id,
+      advanceId: transaction.cash_advance_id,
+      liquidationId: transaction.liquidation_id,
+      type: transaction.transaction_type,
+      amount: Number(transaction.amount),
+      notes: transaction.notes,
+      actorId: transaction.actor_id,
+      actorName: transaction.actor_name,
+      createdAt: transaction.created_at,
+    })),
+    cashAdvanceReimbursements: cashAdvanceReimbursementsRows.map((reimbursement) => ({
+      id: reimbursement.id,
+      advanceId: reimbursement.cash_advance_id,
+      liquidationId: reimbursement.liquidation_id,
+      amount: Number(reimbursement.amount),
+      status: reimbursement.status,
+      requestedBy: reimbursement.requested_by,
+      reviewedBy: reimbursement.reviewed_by,
+      reviewedByName: reimbursement.reviewed_by_name,
+      reviewedAt: reimbursement.reviewed_at,
+      remarks: reimbursement.remarks || '',
+      createdAt: reimbursement.created_at,
+    })),
+    cashAdvanceHistory: cashAdvanceHistoryRows.map((history) => ({
+      id: history.id,
+      advanceId: history.cash_advance_id,
+      event: history.event,
+      details: history.details || {},
+      actorId: history.actor_id,
+      actorName: history.actor_name,
+      createdAt: history.created_at,
+    })),
     auditLogs: auditLogsRows.map((log) => ({
       id: log.id,
       timestamp: log.created_at.replace('T', ' ').slice(0, 19),
@@ -235,17 +304,20 @@ export async function saveTokenCategory(tokenId, { name, description, totalQuant
     .single());
 }
 
-export async function createCashAdvance({ purpose, amount, dateNeeded, category }) {
+export async function createCashAdvance({ purpose, amount, dateNeeded, category, recipient, supportingDocument, remarks }) {
   const client = requireSupabase();
   const { data: { user }, error } = await client.auth.getUser();
   if (error) throw error;
   if (!user) throw new Error('You must be signed in to submit a cash advance.');
   return unwrap(await client.from('cash_advances').insert({
     requester_id: user.id,
+    recipient_name: recipient,
     requested_amount: amount,
     purpose,
     date_needed: dateNeeded,
     expense_category: category,
+    supporting_document_url: supportingDocument || null,
+    remarks: remarks || null,
   }).select().single());
 }
 
@@ -257,17 +329,81 @@ export async function reviewCashAdvance(advanceId, decision) {
   }));
 }
 
-export async function releaseCashAdvance(advanceId) {
+export async function releaseCashAdvance(advanceId, releaseReceipt) {
   const client = requireSupabase();
-  return unwrap(await client.rpc('release_cash_advance', { p_advance_id: advanceId }));
+  return unwrap(await client.rpc('release_cash_advance', {
+    p_advance_id: advanceId,
+    p_release_receipt_url: releaseReceipt || null,
+  }));
 }
 
-export async function liquidateCashAdvance(advanceId, cashReturned) {
+export async function submitCashAdvanceLiquidation({
+  advanceId, items, cashReturned, returnProof, returnReceivedBy,
+  differenceExplanation, excessSettlementMethod, reimbursementRequested,
+}) {
   const client = requireSupabase();
-  return unwrap(await client.rpc('liquidate_cash_advance', {
+  return unwrap(await client.rpc('submit_cash_advance_liquidation', {
     p_advance_id: advanceId,
+    p_items: items.map((item) => ({
+      expenseDate: item.date,
+      description: item.description.trim(),
+      amount: Number(item.amount),
+      category: item.category || '',
+      receiptUrl: item.receipt,
+      remarks: item.remarks || '',
+    })),
     p_cash_returned: cashReturned,
+    p_return_proof_url: returnProof || null,
+    p_return_received_by: returnReceivedBy || null,
+    p_difference_explanation: differenceExplanation || null,
+    p_excess_settlement_method: excessSettlementMethod || null,
+    p_reimbursement_requested: Boolean(reimbursementRequested),
   }));
+}
+
+export async function finalizeCashAdvanceLiquidation(liquidationId, remarks) {
+  const client = requireSupabase();
+  return unwrap(await client.rpc('finalize_cash_advance_liquidation', {
+    p_liquidation_id: liquidationId,
+    p_remarks: remarks || '',
+  }));
+}
+
+export async function updateCashAdvanceReimbursement(reimbursementId, status, remarks) {
+  const client = requireSupabase();
+  return unwrap(await client.rpc('update_cash_advance_reimbursement', {
+    p_reimbursement_id: reimbursementId,
+    p_status: status,
+    p_remarks: remarks || '',
+  }));
+}
+
+export async function uploadCashAdvanceDocument(file, folder) {
+  const client = requireSupabase();
+  if (!file) return '';
+  const allowedTypes = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
+  if (!allowedTypes.includes(file.type)) {
+    throw new Error('Upload a PDF, JPEG, PNG, or WebP document.');
+  }
+  if (file.size > 10 * 1024 * 1024) {
+    throw new Error('Documents must be 10 MB or smaller.');
+  }
+
+  const extension = file.name.split('.').pop()?.toLowerCase() || 'file';
+  const path = `cash-advances/${folder}/${crypto.randomUUID()}.${extension}`;
+  const { error } = await client.storage.from('jamboree-receipts').upload(path, file, {
+    contentType: file.type,
+    upsert: false,
+  });
+  if (error) throw error;
+  return path;
+}
+
+export async function getCashAdvanceDocumentUrl(path) {
+  const client = requireSupabase();
+  const { data, error } = await client.storage.from('jamboree-receipts').createSignedUrl(path, 60);
+  if (error) throw error;
+  return data.signedUrl;
 }
 
 export async function resetJamboreeRecords() {
