@@ -1010,7 +1010,7 @@ export default function App() {
           {/* DASHBOARD */}
           {activeTab === 'dashboard' && (
             <div className="space-y-6">
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
                  <div className="text-xs font-semibold text-slate-500 uppercase">Registered Scouts</div>
                  <div className="text-2xl font-bold text-slate-900 mt-1">{metrics.totalScouts} Scouts</div>
@@ -1026,11 +1026,6 @@ export default function App() {
                      ? `Fully paid · Collected: ${formatPHP(metrics.totalCollected)}`
                      : `Collected: ${formatPHP(metrics.totalCollected)} · Receivable: ${formatPHP(metrics.outstanding)}`}
                  </div>
-                </div>
-                <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-                  <div className="text-xs font-semibold text-slate-500 uppercase">Monetary Donations</div>
-                  <div className="text-2xl font-bold text-slate-900 mt-1">{formatPHP(metrics.totalDonations)}</div>
-                  <div className="text-xs text-slate-500 mt-1">Segregated Sponsorship Fund</div>
                 </div>
                 <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
                   <div className="text-xs font-semibold text-slate-500 uppercase">Cash Available</div>
