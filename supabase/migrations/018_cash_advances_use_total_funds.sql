@@ -28,10 +28,6 @@ BEGIN
   IF NOT FOUND OR v_advance.status <> 'Approved' OR v_advance.crv_serial IS NOT NULL THEN
     RAISE EXCEPTION 'Only approved, unreleased requests can be released.';
   END IF;
-  IF NULLIF(BTRIM(p_release_receipt_url), '') IS NULL THEN
-    RAISE EXCEPTION 'Upload the release receipt or acknowledgment before recording the release.';
-  END IF;
-
   SELECT
     COALESCE((SELECT SUM(p.amount) FROM public.payments p WHERE p.voided_at IS NULL), 0)
     + COALESCE((SELECT SUM(f.amount) FROM public.external_funds f WHERE f.status = 'active'), 0)
@@ -63,7 +59,7 @@ BEGIN
       released_by = auth.uid(),
       released_by_name = (SELECT full_name FROM public.user_profiles WHERE id = auth.uid()),
       released_at = NOW(),
-      release_receipt_url = NULLIF(p_release_receipt_url, ''),
+      release_receipt_url = NULLIF(BTRIM(p_release_receipt_url), ''),
       crv_serial = v_serial
   WHERE id = p_advance_id;
 
