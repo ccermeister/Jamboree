@@ -134,6 +134,7 @@ export default function App() {
 
   // Modals & Interactive States
   const [selectedCrv, setSelectedCrv] = useState(null);
+  const [viewingGroup, setViewingGroup] = useState(null);
   const [selectedRegistrationBreakdown, setSelectedRegistrationBreakdown] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('All');
@@ -792,6 +793,11 @@ export default function App() {
     const matchesCat = categoryFilter === 'All' || groupParticipants.some((p) => p.category === categoryFilter);
     return matchesSearch && matchesCat;
   });
+  const viewingGroupParticipants = viewingGroup
+    ? participants.filter((participant) => participant.groupId === viewingGroup.id)
+    : [];
+  const viewingGroupFees = viewingGroupParticipants.reduce((sum, participant) => sum + participant.feeSnapshot, 0);
+  const viewingGroupPaid = viewingGroupParticipants.reduce((sum, participant) => sum + participant.paidAmount, 0);
 
   const registrationBreakdown = REGISTRATION_SECTIONS
     .map((section) => {
@@ -1497,7 +1503,7 @@ export default function App() {
                         <th className="px-4 py-3 text-right">Total Fees</th>
                         <th className="px-4 py-3 text-right">Paid</th>
                         <th className="px-4 py-3 text-right">Balance</th>
-                        {activeRole === 'System Administrator' && <th className="px-4 py-3">Actions</th>}
+                        <th className="px-4 py-3 text-right">Actions</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -1525,32 +1531,43 @@ export default function App() {
                               <td className="px-4 py-3 text-right font-mono">{formatPHP(totalFees)}</td>
                               <td className="px-4 py-3 text-right font-mono">{formatPHP(totalPaid)}</td>
                               <td className="px-4 py-3 text-right font-mono">{formatPHP(totalFees - totalPaid)}</td>
-                              {activeRole === 'System Administrator' && (
-                                <td className="px-4 py-3">
-                                  <div className="flex items-center justify-end gap-2">
-                                    <button
-                                      type="button"
-                                      disabled={isLocked || Boolean(archivingGroupId)}
-                                      onClick={() => setEditingGroup(group)}
-                                      className="rounded border border-emerald-700 px-2.5 py-1 text-xs font-semibold text-emerald-800 disabled:opacity-50"
-                                    >
-                                      Edit
-                                    </button>
-                                    <button
-                                      type="button"
-                                      disabled={isLocked || Boolean(archivingGroupId)}
-                                      onClick={() => archiveContingent(group)}
-                                      className="rounded border border-rose-300 px-2.5 py-1 text-xs font-semibold text-rose-700 disabled:opacity-50"
-                                    >
-                                      {archivingGroupId === group.id ? 'Cancelling…' : 'Cancel Registration'}
-                                    </button>
-                                  </div>
-                                </td>
-                              )}
+                              <td className="px-4 py-3">
+                                <div className="flex items-center justify-end gap-2">
+                                  <button
+                                    type="button"
+                                    aria-label={`View registration for ${group.school}`}
+                                    title="View and print registration"
+                                    onClick={() => setViewingGroup(group)}
+                                    className="rounded border border-slate-300 p-1.5 text-slate-600 hover:border-emerald-700 hover:text-emerald-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-700"
+                                  >
+                                    <Eye className="h-4 w-4" />
+                                  </button>
+                                  {activeRole === 'System Administrator' && (
+                                    <>
+                                      <button
+                                        type="button"
+                                        disabled={isLocked || Boolean(archivingGroupId)}
+                                        onClick={() => setEditingGroup(group)}
+                                        className="rounded border border-emerald-700 px-2.5 py-1 text-xs font-semibold text-emerald-800 disabled:opacity-50"
+                                      >
+                                        Edit
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={isLocked || Boolean(archivingGroupId)}
+                                        onClick={() => archiveContingent(group)}
+                                        className="rounded border border-rose-300 px-2.5 py-1 text-xs font-semibold text-rose-700 disabled:opacity-50"
+                                      >
+                                        {archivingGroupId === group.id ? 'Cancelling…' : 'Cancel Registration'}
+                                      </button>
+                                    </>
+                                  )}
+                                </div>
+                              </td>
                             </tr>
                             {isExpanded && (
                               <tr>
-                                <td colSpan={activeRole === 'System Administrator' ? 8 : 7} className="bg-slate-50 px-8 py-3">
+                                <td colSpan={8} className="bg-slate-50 px-8 py-3">
                                   <div className="text-xs font-semibold uppercase text-slate-500 mb-2">
                                     Contingent Roster — {groupParticipants.length} participants
                                   </div>
@@ -1579,7 +1596,7 @@ export default function App() {
                       })}
                       {filteredGroups.length === 0 && (
                         <tr>
-                          <td colSpan={activeRole === 'System Administrator' ? 8 : 7} className="px-4 py-8 text-center text-sm text-slate-500">No contingents match your search.</td>
+                          <td colSpan={8} className="px-4 py-8 text-center text-sm text-slate-500">No contingents match your search.</td>
                         </tr>
                       )}
                     </tbody>
@@ -2016,6 +2033,99 @@ export default function App() {
               >
                 <CheckCircle2 className="h-4 w-4" />
                 {registrationBusy ? 'Saving registration...' : 'Confirm & Mark Paid'}
+              </button>
+            </footer>
+          </section>
+        </div>
+      )}
+
+      {viewingGroup && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setViewingGroup(null);
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="contingent-registration-title"
+            className="flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-xl bg-white shadow-2xl"
+          >
+            <div id="printable-contingent-registration" className="overflow-y-auto p-6">
+              <header className="mb-6 border-b border-slate-300 pb-4 text-center">
+                <div className="text-xs font-bold uppercase tracking-widest text-slate-600">Boy Scouts of the Philippines · Agusan Council</div>
+                <h2 id="contingent-registration-title" className="mt-1 text-xl font-bold text-slate-900">{settings.jamboreeName}</h2>
+                <p className="mt-1 text-sm text-slate-600">{settings.venue}</p>
+                <h3 className="mt-4 text-lg font-bold text-slate-900">Contingent Registration Report</h3>
+              </header>
+
+              <div className="mb-5 grid grid-cols-1 gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
+                <div><span className="block text-xs font-semibold uppercase text-slate-500">Contingent</span><span className="font-mono font-semibold text-emerald-800">{viewingGroup.refNo}</span></div>
+                <div><span className="block text-xs font-semibold uppercase text-slate-500">School / Unit</span><span className="font-medium text-slate-900">{viewingGroup.school}</span></div>
+                <div><span className="block text-xs font-semibold uppercase text-slate-500">Division</span><span className="font-medium text-slate-900">{viewingGroup.division}</span></div>
+                <div><span className="block text-xs font-semibold uppercase text-slate-500">District</span><span className="font-medium text-slate-900">{viewingGroup.district}</span></div>
+                <div><span className="block text-xs font-semibold uppercase text-slate-500">Registration Date</span><span className="font-medium text-slate-900">{viewingGroup.regDate || '—'}</span></div>
+                <div><span className="block text-xs font-semibold uppercase text-slate-500">Bank Reference</span><span className="font-medium text-slate-900">{viewingGroup.bankReference || '—'}</span></div>
+              </div>
+
+              <div className="mb-5 grid grid-cols-2 gap-3 rounded-lg bg-slate-50 p-4 text-sm sm:grid-cols-4">
+                <div><span className="block text-xs text-slate-500">Participants</span><span className="font-mono font-semibold">{viewingGroupParticipants.length}</span></div>
+                <div><span className="block text-xs text-slate-500">Total Fees</span><span className="font-mono font-semibold">{formatPHP(viewingGroupFees)}</span></div>
+                <div><span className="block text-xs text-slate-500">Paid</span><span className="font-mono font-semibold">{formatPHP(viewingGroupPaid)}</span></div>
+                <div><span className="block text-xs text-slate-500">Balance</span><span className="font-mono font-semibold">{formatPHP(viewingGroupFees - viewingGroupPaid)}</span></div>
+              </div>
+
+              <div className="overflow-x-auto rounded-lg border border-slate-200">
+                <table className="w-full min-w-[760px] border-collapse text-left text-sm">
+                  <thead className="bg-slate-50 text-xs uppercase text-slate-600">
+                    <tr>
+                      <th className="px-3 py-2">Participant ID</th>
+                      <th className="px-3 py-2">Full Name</th>
+                      <th className="px-3 py-2">Section</th>
+                      <th className="px-3 py-2 text-right">Age</th>
+                      <th className="px-3 py-2">Gender</th>
+                      <th className="px-3 py-2 text-right">Fee</th>
+                      <th className="px-3 py-2 text-right">Paid</th>
+                      <th className="px-3 py-2 text-right">Balance</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {viewingGroupParticipants.map((participant) => (
+                      <tr key={participant.id}>
+                        <td className="px-3 py-2 font-mono text-xs">{participant.id}</td>
+                        <td className="px-3 py-2 font-medium">{participant.fullName}</td>
+                        <td className="px-3 py-2">{participant.category}</td>
+                        <td className="px-3 py-2 text-right">{participant.age ?? '—'}</td>
+                        <td className="px-3 py-2">{participant.sex || '—'}</td>
+                        <td className="px-3 py-2 text-right font-mono">{formatPHP(participant.feeSnapshot)}</td>
+                        <td className="px-3 py-2 text-right font-mono">{formatPHP(participant.paidAmount)}</td>
+                        <td className="px-3 py-2 text-right font-mono">{formatPHP(participant.feeSnapshot - participant.paidAmount)}</td>
+                      </tr>
+                    ))}
+                    {viewingGroupParticipants.length === 0 && (
+                      <tr><td colSpan="8" className="px-3 py-6 text-center text-slate-500">No participants in this contingent.</td></tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <footer className="flex justify-end gap-2 border-t border-slate-200 bg-slate-50 p-4 print:hidden">
+              <button
+                type="button"
+                onClick={() => setViewingGroup(null)}
+                className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700"
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="flex items-center gap-2 rounded-lg bg-[#115E34] px-4 py-2 text-sm font-semibold text-white"
+              >
+                <Printer className="h-4 w-4" /> Print Registration
               </button>
             </footer>
           </section>

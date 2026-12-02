@@ -7,10 +7,12 @@
     visibility: hidden;
   }
   #printable-crv-voucher, #printable-crv-voucher *,
+  #printable-contingent-registration, #printable-contingent-registration *,
   #printable-registration-breakdown, #printable-registration-breakdown * {
     visibility: visible;
   }
   #printable-crv-voucher,
+  #printable-contingent-registration,
   #printable-registration-breakdown {
     position: fixed;
     left: 0;
@@ -24,5 +26,22 @@
     max-height: none !important;
     overflow: visible !important;
     background: white !important;
+  }
+  #printable-contingent-registration {
+    box-sizing: border-box;
+    max-height: none !important;
+    overflow: visible !important;
+    background: white !important;
+  }
+  #printable-contingent-registration .overflow-x-auto {
+    overflow: visible !important;
+  }
+  #printable-contingent-registration table {
+    min-width: 0 !important;
+    font-size: 8pt;
+  }
+  #printable-contingent-registration th,
+  #printable-contingent-registration td {
+    padding: 4px !important;
   }
 }
