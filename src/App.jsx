@@ -137,6 +137,7 @@ export default function App() {
   const [viewingGroup, setViewingGroup] = useState(null);
   const [selectedRegistrationBreakdown, setSelectedRegistrationBreakdown] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
+  const [scoutSearchTerm, setScoutSearchTerm] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('All');
   const [editingGroup, setEditingGroup] = useState(null);
   const [groupEditBusy, setGroupEditBusy] = useState(false);
@@ -773,6 +774,7 @@ export default function App() {
   const navItems = [
     { id: 'dashboard', label: 'Executive Dashboard', icon: LayoutDashboard },
     { id: 'registration', label: 'Registrations & Contingents', icon: Users },
+    { id: 'scoutSearch', label: 'Scout Search', icon: Search },
     { id: 'externalFunds', label: 'External Funds', icon: Landmark },
     { id: 'pricing', label: 'Registration Pricing', icon: Banknote },
     { id: 'advances', label: 'Cash Advances & Liquidations', icon: Banknote },
@@ -792,6 +794,20 @@ export default function App() {
       );
     const matchesCat = categoryFilter === 'All' || groupParticipants.some((p) => p.category === categoryFilter);
     return matchesSearch && matchesCat;
+  });
+  const participantSearchQuery = scoutSearchTerm.trim().toLocaleLowerCase();
+  const participantSearchResults = participants.filter((participant) => {
+    if (!participantSearchQuery) return true;
+    const contingent = groups.find((group) => group.id === participant.groupId);
+    return [
+      participant.id,
+      participant.fullName,
+      participant.school,
+      participant.division,
+      participant.district,
+      participant.category,
+      contingent?.refNo,
+    ].some((value) => String(value || '').toLocaleLowerCase().includes(participantSearchQuery));
   });
   const viewingGroupParticipants = viewingGroup
     ? participants.filter((participant) => participant.groupId === viewingGroup.id)
@@ -1052,6 +1068,89 @@ export default function App() {
         )}
 
         <main className="p-6 space-y-6 flex-1 overflow-y-auto">
+          {activeTab === 'scoutSearch' && (
+            <section className="space-y-5">
+              <header>
+                <h2 className="text-lg font-bold text-slate-900">Scout Search</h2>
+                <p className="mt-1 text-sm text-slate-500">Search registered participants by name, school or unit, participant ID, or contingent number.</p>
+              </header>
+
+              <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center">
+                <label className="relative block flex-1">
+                  <span className="sr-only">Search scouts, schools, or registration numbers</span>
+                  <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+                  <input
+                    type="search"
+                    value={scoutSearchTerm}
+                    onChange={(event) => setScoutSearchTerm(event.target.value)}
+                    placeholder="e.g. Christian Cervantes, Riverside Central, AGU-003-0001"
+                    className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-3 text-sm focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-100"
+                  />
+                </label>
+                {scoutSearchTerm && (
+                  <button
+                    type="button"
+                    onClick={() => setScoutSearchTerm('')}
+                    className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+
+              <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+                <div className="border-b border-slate-200 px-4 py-3 text-sm text-slate-600" aria-live="polite">
+                  <span className="font-semibold text-slate-900">{participantSearchResults.length}</span>
+                  {' '}registered scout{participantSearchResults.length === 1 ? '' : 's'}
+                  {participantSearchQuery ? ' match your search.' : ' in total.'}
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[950px] text-left text-sm">
+                    <thead className="bg-slate-50 text-xs uppercase text-slate-500">
+                      <tr>
+                        <th className="px-4 py-3">Participant ID</th>
+                        <th className="px-4 py-3">Scout Name</th>
+                        <th className="px-4 py-3">School / Unit</th>
+                        <th className="px-4 py-3">Division / District</th>
+                        <th className="px-4 py-3">Contingent</th>
+                        <th className="px-4 py-3">Section</th>
+                        <th className="px-4 py-3 text-right">Age</th>
+                        <th className="px-4 py-3">Gender</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {participantSearchResults.map((participant) => {
+                        const contingent = groups.find((group) => group.id === participant.groupId);
+                        return (
+                          <tr key={participant.id} className="hover:bg-slate-50">
+                            <td className="whitespace-nowrap px-4 py-3 font-mono text-xs font-semibold text-emerald-800">{participant.id}</td>
+                            <td className="px-4 py-3 font-medium text-slate-900">{participant.fullName}</td>
+                            <td className="px-4 py-3">{participant.school || '—'}</td>
+                            <td className="px-4 py-3 text-xs text-slate-600">
+                              <span className="block">{participant.division || '—'}</span>
+                              <span className="block">{participant.district || '—'}</span>
+                            </td>
+                            <td className="whitespace-nowrap px-4 py-3 font-mono text-xs">{contingent?.refNo || '—'}</td>
+                            <td className="px-4 py-3">{participant.category}</td>
+                            <td className="px-4 py-3 text-right">{participant.age ?? '—'}</td>
+                            <td className="px-4 py-3">{participant.sex || '—'}</td>
+                          </tr>
+                        );
+                      })}
+                      {participantSearchResults.length === 0 && (
+                        <tr>
+                          <td colSpan="8" className="px-4 py-10 text-center text-sm text-slate-500">
+                            {participants.length === 0 ? 'No scouts have been registered yet.' : 'No registered scouts match your search.'}
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </section>
+          )}
+
           {/* REGISTRATION PRICING */}
           {activeTab === 'pricing' && (
             <div className="space-y-6">
