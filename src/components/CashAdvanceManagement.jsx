@@ -191,7 +191,7 @@ export default function CashAdvanceManagement({
       await onRefresh();
       setReleaseAdvanceId(null);
       setReleaseReceipt(null);
-      notify(`${advance.id} released and deducted from Scout Registration Collections.`);
+      notify(`${advance.id} released and deducted from Total Cash/Funds Available.`);
     } catch (error) {
       console.error('Unable to release cash advance:', error);
       notify(`Funds were not released: ${error.message}`, 'error');
@@ -378,7 +378,7 @@ export default function CashAdvanceManagement({
             </label>
             <label className="text-xs font-semibold text-slate-600">
               Funding Source
-              <input value="Scout Registration Collections" readOnly className="mt-1 w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-normal" />
+              <input value="Total Cash/Funds Available" readOnly className="mt-1 w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-normal" />
             </label>
             <label className="text-xs font-semibold text-slate-600">
               Date of Request
@@ -506,7 +506,7 @@ export default function CashAdvanceManagement({
                               <div className="grid grid-cols-2 gap-2 text-xs">
                                 <span className="text-slate-500">Recipient</span><strong>{advance.requester}</strong>
                                 <span className="text-slate-500">Original amount released</span><strong>{formatPHP(advance.amount)}</strong>
-                                <span className="text-slate-500">Funding source</span><strong>Scout Registration Collections</strong>
+                                <span className="text-slate-500">Funding source</span><strong>Total Cash/Funds Available</strong>
                                 <span className="text-slate-500">Date requested</span><strong>{advance.requestDate}</strong>
                                 <span className="text-slate-500">Date released</span><strong>{advance.releasedAt ? new Date(advance.releasedAt).toLocaleString() : 'Not released'}</strong>
                                 <span className="text-slate-500">Released by</span><strong>{advance.releasedByName || (advance.releasedAt ? 'Finance Admin' : '—')}</strong>
