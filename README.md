@@ -1,6 +1,6 @@
 # BSP Agusan Council – Jamboree Management System
 
-A full-stack Scouting Jamboree management platform for the **Boy Scouts of the Philippines – Agusan Council**, featuring participant registration, duplicate detection, Excel import validation, partial payments, global atomic cash receipt vouchers (`CRV-0001+`), daily registration and cash-advance expense reporting, donations, token inventory, auditable cash advance releases, line-item liquidations with optional supporting documents, reimbursements, and audit logging.
+A full-stack Scouting Jamboree management platform for the **Boy Scouts of the Philippines – Agusan Council**, featuring participant registration, duplicate detection, Excel import validation, partial payments, global atomic cash receipt vouchers (`CRV-0001+`), daily registration, external-fund, and cash-advance expense reporting, donations, token inventory, auditable cash advance releases, line-item liquidations with optional supporting documents, reimbursements, and audit logging.
 
 ## Quick Start
 

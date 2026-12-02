@@ -5,12 +5,12 @@ function formatReportDate(date) {
   return new Date(`${date}T00:00:00`).toLocaleDateString();
 }
 
-export default function FinancialReports({ registrationPayments, liquidations }) {
+export default function FinancialReports({ registrationPayments, externalFunds, liquidations }) {
   const report = useMemo(() => {
     const dailyTotals = new Map();
     const getDailyTotal = (date) => {
       if (!dailyTotals.has(date)) {
-        dailyTotals.set(date, { date, registration: 0, cashAdvanceExpenses: 0 });
+        dailyTotals.set(date, { date, registration: 0, externalFunds: 0, cashAdvanceExpenses: 0 });
       }
       return dailyTotals.get(date);
     };
@@ -21,6 +21,15 @@ export default function FinancialReports({ registrationPayments, liquidations })
       getDailyTotal(payment.date).registration += payment.amount;
       totalRegistration += payment.amount;
     });
+
+    let totalExternalFunds = 0;
+    externalFunds
+      .filter((fund) => fund.status === 'active')
+      .forEach((fund) => {
+        if (!fund.dateReceived) return;
+        getDailyTotal(fund.dateReceived).externalFunds += fund.amount;
+        totalExternalFunds += fund.amount;
+      });
 
     let totalCashAdvanceExpenses = 0;
     liquidations
@@ -36,24 +45,26 @@ export default function FinancialReports({ registrationPayments, liquidations })
     return {
       dailyTotals: [...dailyTotals.values()].sort((a, b) => b.date.localeCompare(a.date)),
       totalRegistration,
+      totalExternalFunds,
       totalCashAdvanceExpenses,
     };
-  }, [registrationPayments, liquidations]);
+  }, [registrationPayments, externalFunds, liquidations]);
 
   return (
     <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
       <div className="border-b border-slate-200 p-5">
         <h2 className="font-bold text-slate-800">Daily Financial Activity</h2>
         <p className="mt-1 text-xs text-slate-500">
-          Registration is grouped by payment date. Cash-advance expenses include finalized liquidations, grouped by expense date.
+          Registration is grouped by payment date, active external funds by received date, and finalized cash-advance expenses by expense date.
         </p>
       </div>
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[640px] text-left text-sm">
+        <table className="w-full min-w-[760px] text-left text-sm">
           <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500">
             <tr>
               <th className="px-5 py-3">Date</th>
               <th className="px-5 py-3 text-right">Registration Collections</th>
+              <th className="px-5 py-3 text-right">External Funds</th>
               <th className="px-5 py-3 text-right">Cash Advance Expenses</th>
               <th className="px-5 py-3 text-right">Net Daily Activity</th>
             </tr>
@@ -63,15 +74,16 @@ export default function FinancialReports({ registrationPayments, liquidations })
               <tr key={row.date}>
                 <td className="px-5 py-3 font-medium">{formatReportDate(row.date)}</td>
                 <td className="px-5 py-3 text-right font-mono">{formatPHP(row.registration)}</td>
+                <td className="px-5 py-3 text-right font-mono">{formatPHP(row.externalFunds)}</td>
                 <td className="px-5 py-3 text-right font-mono">{formatPHP(row.cashAdvanceExpenses)}</td>
                 <td className="px-5 py-3 text-right font-mono font-semibold">
-                  {formatPHP(row.registration - row.cashAdvanceExpenses)}
+                  {formatPHP(row.registration + row.externalFunds - row.cashAdvanceExpenses)}
                 </td>
               </tr>
             )) : (
               <tr>
-                <td colSpan="4" className="px-5 py-8 text-center text-slate-500">
-                  No registration payments or finalized cash-advance expenses recorded yet.
+                <td colSpan="5" className="px-5 py-8 text-center text-slate-500">
+                  No registration payments, external funds, or finalized cash-advance expenses recorded yet.
                 </td>
               </tr>
             )}
@@ -80,9 +92,10 @@ export default function FinancialReports({ registrationPayments, liquidations })
             <tr>
               <td className="px-5 py-3">All Dates</td>
               <td className="px-5 py-3 text-right font-mono">{formatPHP(report.totalRegistration)}</td>
+              <td className="px-5 py-3 text-right font-mono">{formatPHP(report.totalExternalFunds)}</td>
               <td className="px-5 py-3 text-right font-mono">{formatPHP(report.totalCashAdvanceExpenses)}</td>
               <td className="px-5 py-3 text-right font-mono">
-                {formatPHP(report.totalRegistration - report.totalCashAdvanceExpenses)}
+                {formatPHP(report.totalRegistration + report.totalExternalFunds - report.totalCashAdvanceExpenses)}
               </td>
             </tr>
           </tfoot>

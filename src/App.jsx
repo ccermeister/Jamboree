@@ -1703,7 +1703,11 @@ export default function App() {
           {/* REPORTS */}
           {activeTab === 'reports' && (
             <div className="space-y-6">
-              <FinancialReports registrationPayments={registrationPayments} liquidations={liquidations} />
+              <FinancialReports
+                registrationPayments={registrationPayments}
+                externalFunds={externalFunds}
+                liquidations={liquidations}
+              />
               <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-4">
                 <h2 className="font-bold text-slate-800 text-base">Jamboree Statement of Cash Receipts & Disbursements</h2>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
