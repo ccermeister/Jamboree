@@ -6,7 +6,7 @@ import {
   Upload, Download, Menu, ChevronRight, Lock, Unlock, RefreshCw, Eye, FileText
 } from 'lucide-react';
 import {
-  PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend
+  PieChart, Pie, Cell, ResponsiveContainer, Tooltip
 } from 'recharts';
 import { formatPHP, numberToWordsPHP } from './lib/utils';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
@@ -1122,43 +1122,78 @@ export default function App() {
                 </div>
 
                 <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-                  <h2 className="font-bold text-slate-800 mb-4">Registered Scouts by Division</h2>
+                  <h2 className="font-bold text-slate-800 mb-2">Registered Scouts by Division</h2>
                   {divisionBreakdown.length ? (
-                    <div className="h-72">
-                      <ResponsiveContainer width="100%" height="100%">
-                        <PieChart>
-                          <Pie data={divisionBreakdown} dataKey="value" nameKey="name" cx="50%" cy="45%" outerRadius={85} label={({ name, value }) => `${name}: ${value}`} onClick={(entry) => setSelectedRegistrationBreakdown({ type: 'division', item: entry.payload || entry })} style={{ cursor: 'pointer' }}>
-                            {divisionBreakdown.map((division, index) => (
-                              <Cell key={division.name} fill={chartColors[index % chartColors.length]} />
-                            ))}
-                          </Pie>
-                          <Tooltip formatter={(value) => [`${value} participants`, 'Registered']} />
-                          <Legend />
-                        </PieChart>
-                      </ResponsiveContainer>
+                    <div>
+                      <div className="h-48">
+                        <ResponsiveContainer width="100%" height="100%">
+                          <PieChart>
+                            <Pie data={divisionBreakdown} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={78} onClick={(entry) => setSelectedRegistrationBreakdown({ type: 'division', item: entry.payload || entry })} style={{ cursor: 'pointer' }}>
+                              {divisionBreakdown.map((division, index) => (
+                                <Cell key={division.name} fill={chartColors[index % chartColors.length]} />
+                              ))}
+                            </Pie>
+                            <Tooltip formatter={(value) => [`${value} participants`, 'Registered']} />
+                          </PieChart>
+                        </ResponsiveContainer>
+                      </div>
+                      <div className="mt-2 space-y-1">
+                        {divisionBreakdown.map((division, index) => (
+                          <button
+                            key={division.name}
+                            type="button"
+                            onClick={() => setSelectedRegistrationBreakdown({ type: 'division', item: division })}
+                            className="flex w-full items-center justify-between gap-3 rounded px-2 py-1.5 text-left text-sm hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-700"
+                          >
+                            <span className="flex min-w-0 items-center gap-2">
+                              <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ backgroundColor: chartColors[index % chartColors.length] }} />
+                              <span className="break-words text-slate-700">{division.name}</span>
+                            </span>
+                            <span className="shrink-0 font-mono text-slate-600">{division.value}</span>
+                          </button>
+                        ))}
+                      </div>
                     </div>
                   ) : <p className="text-sm text-slate-500">No participants registered by division yet.</p>}
-                  {divisionBreakdown.length > 0 && <p className="mt-1 text-center text-xs text-slate-500">Click a chart segment to view the district report.</p>}
                 </div>
 
                 <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-                  <h2 className="font-bold text-slate-800 mb-4">Registered Scouts by District (within Division)</h2>
+                  <h2 className="font-bold text-slate-800 mb-2">Registered Scouts by District</h2>
                   {districtBreakdown.length ? (
-                    <div className="h-72">
-                      <ResponsiveContainer width="100%" height="100%">
-                        <PieChart>
-                          <Pie data={districtBreakdown} dataKey="value" nameKey="name" cx="50%" cy="45%" outerRadius={85} label={({ name, value }) => `${name}: ${value}`} onClick={(entry) => setSelectedRegistrationBreakdown({ type: 'district', item: entry.payload || entry })} style={{ cursor: 'pointer' }}>
-                            {districtBreakdown.map((district, index) => (
-                              <Cell key={district.name} fill={chartColors[index % chartColors.length]} />
-                            ))}
-                          </Pie>
-                          <Tooltip formatter={(value) => [`${value} participants`, 'Registered']} />
-                          <Legend />
-                        </PieChart>
-                      </ResponsiveContainer>
+                    <div>
+                      <div className="h-48">
+                        <ResponsiveContainer width="100%" height="100%">
+                          <PieChart>
+                            <Pie data={districtBreakdown} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={78} onClick={(entry) => setSelectedRegistrationBreakdown({ type: 'district', item: entry.payload || entry })} style={{ cursor: 'pointer' }}>
+                              {districtBreakdown.map((district, index) => (
+                                <Cell key={district.name} fill={chartColors[index % chartColors.length]} />
+                              ))}
+                            </Pie>
+                            <Tooltip formatter={(value) => [`${value} participants`, 'Registered']} />
+                          </PieChart>
+                        </ResponsiveContainer>
+                      </div>
+                      <div className="mt-2 space-y-1">
+                        {districtBreakdown.map((district, index) => (
+                          <button
+                            key={district.name}
+                            type="button"
+                            onClick={() => setSelectedRegistrationBreakdown({ type: 'district', item: district })}
+                            className="flex w-full items-center justify-between gap-3 rounded px-2 py-1.5 text-left text-sm hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-700"
+                          >
+                            <span className="flex min-w-0 items-start gap-2">
+                              <span className="mt-1 h-2.5 w-2.5 shrink-0 rounded-sm" style={{ backgroundColor: chartColors[index % chartColors.length] }} />
+                              <span className="min-w-0 break-words text-slate-700">
+                                <span className="block break-words">{district.district}</span>
+                                <span className="block break-words text-xs text-slate-500">{district.division}</span>
+                              </span>
+                            </span>
+                            <span className="shrink-0 font-mono text-slate-600">{district.value}</span>
+                          </button>
+                        ))}
+                      </div>
                     </div>
                   ) : <p className="text-sm text-slate-500">No participants registered by district yet.</p>}
-                  {districtBreakdown.length > 0 && <p className="mt-1 text-center text-xs text-slate-500">Click a chart segment to view the school report.</p>}
                 </div>
 
                 <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
