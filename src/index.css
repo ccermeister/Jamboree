@@ -6,15 +6,23 @@
   body * {
     visibility: hidden;
   }
-  #printable-crv-voucher, #printable-crv-voucher * {
+  #printable-crv-voucher, #printable-crv-voucher *,
+  #printable-registration-breakdown, #printable-registration-breakdown * {
     visibility: visible;
   }
-  #printable-crv-voucher {
+  #printable-crv-voucher,
+  #printable-registration-breakdown {
     position: fixed;
     left: 0;
     top: 0;
     width: 100%;
     border: none !important;
     box-shadow: none !important;
+  }
+  #printable-registration-breakdown {
+    box-sizing: border-box;
+    max-height: none !important;
+    overflow: visible !important;
+    background: white !important;
   }
 }

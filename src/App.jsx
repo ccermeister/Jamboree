@@ -108,6 +108,7 @@ export default function App() {
 
   // Modals & Interactive States
   const [selectedCrv, setSelectedCrv] = useState(null);
+  const [selectedRegistrationBreakdown, setSelectedRegistrationBreakdown] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('All');
   const [editingGroup, setEditingGroup] = useState(null);
@@ -791,9 +792,39 @@ export default function App() {
     const district = districts.find((item) => item.name === name);
     const count = participants.filter((participant) => participant.groupId === group.id).length;
     if (district) district.value += count;
-    else districts.push({ name, value: count, division: divisionName });
+    else districts.push({ name, value: count, division: divisionName, district: districtName });
     return districts;
   }, []).filter((district) => district.value > 0);
+  const registrationBreakdownRows = selectedRegistrationBreakdown?.type === 'division'
+    ? groups.reduce((districts, group) => {
+      const divisionName = group.division.trim() || 'Unspecified Division';
+      if (divisionName.toLocaleLowerCase() !== selectedRegistrationBreakdown.item.name.toLocaleLowerCase()) return districts;
+      const districtName = group.district.trim() || 'Unspecified District';
+      const key = districtName.toLocaleLowerCase();
+      const count = participants.filter((participant) => participant.groupId === group.id).length;
+      const district = districts.find((item) => item.key === key);
+      if (district) district.value += count;
+      else districts.push({ key, name: districtName, value: count });
+      return districts;
+    }, []).filter((district) => district.value > 0)
+    : selectedRegistrationBreakdown?.type === 'district'
+      ? groups.reduce((schools, group) => {
+        const divisionName = group.division.trim() || 'Unspecified Division';
+        const districtName = group.district.trim() || 'Unspecified District';
+        if (
+          divisionName.toLocaleLowerCase() !== selectedRegistrationBreakdown.item.division.toLocaleLowerCase() ||
+          districtName.toLocaleLowerCase() !== selectedRegistrationBreakdown.item.district.toLocaleLowerCase()
+        ) return schools;
+        const schoolName = group.school.trim() || 'Unspecified School';
+        const key = schoolName.toLocaleLowerCase();
+        const count = participants.filter((participant) => participant.groupId === group.id).length;
+        const school = schools.find((item) => item.key === key);
+        if (school) school.value += count;
+        else schools.push({ key, name: schoolName, value: count });
+        return schools;
+      }, []).filter((school) => school.value > 0)
+      : [];
+  const registrationBreakdownTotal = registrationBreakdownRows.reduce((total, row) => total + row.value, 0);
   const chartColors = ['#115E34', '#0F766E', '#D97706', '#2563EB', '#7C3AED', '#DB2777', '#64748B'];
 
   if (!isSupabaseConfigured) {
@@ -1096,7 +1127,7 @@ export default function App() {
                     <div className="h-72">
                       <ResponsiveContainer width="100%" height="100%">
                         <PieChart>
-                          <Pie data={divisionBreakdown} dataKey="value" nameKey="name" cx="50%" cy="45%" outerRadius={85} label={({ name, value }) => `${name}: ${value}`}>
+                          <Pie data={divisionBreakdown} dataKey="value" nameKey="name" cx="50%" cy="45%" outerRadius={85} label={({ name, value }) => `${name}: ${value}`} onClick={(entry) => setSelectedRegistrationBreakdown({ type: 'division', item: entry.payload || entry })} style={{ cursor: 'pointer' }}>
                             {divisionBreakdown.map((division, index) => (
                               <Cell key={division.name} fill={chartColors[index % chartColors.length]} />
                             ))}
@@ -1107,6 +1138,7 @@ export default function App() {
                       </ResponsiveContainer>
                     </div>
                   ) : <p className="text-sm text-slate-500">No participants registered by division yet.</p>}
+                  {divisionBreakdown.length > 0 && <p className="mt-1 text-center text-xs text-slate-500">Click a chart segment to view the district report.</p>}
                 </div>
 
                 <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
@@ -1115,7 +1147,7 @@ export default function App() {
                     <div className="h-72">
                       <ResponsiveContainer width="100%" height="100%">
                         <PieChart>
-                          <Pie data={districtBreakdown} dataKey="value" nameKey="name" cx="50%" cy="45%" outerRadius={85} label={({ name, value }) => `${name}: ${value}`}>
+                          <Pie data={districtBreakdown} dataKey="value" nameKey="name" cx="50%" cy="45%" outerRadius={85} label={({ name, value }) => `${name}: ${value}`} onClick={(entry) => setSelectedRegistrationBreakdown({ type: 'district', item: entry.payload || entry })} style={{ cursor: 'pointer' }}>
                             {districtBreakdown.map((district, index) => (
                               <Cell key={district.name} fill={chartColors[index % chartColors.length]} />
                             ))}
@@ -1126,6 +1158,7 @@ export default function App() {
                       </ResponsiveContainer>
                     </div>
                   ) : <p className="text-sm text-slate-500">No participants registered by district yet.</p>}
+                  {districtBreakdown.length > 0 && <p className="mt-1 text-center text-xs text-slate-500">Click a chart segment to view the school report.</p>}
                 </div>
 
                 <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
@@ -1166,7 +1199,7 @@ export default function App() {
           {/* REGISTRATION */}
           {activeTab === 'registration' && (
             <div className="space-y-6">
-              <form onSubmit={(event) => handleRegisterContingent(event)} className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-5">
+              <form hidden={activeRole === 'Viewer'} onSubmit={(event) => handleRegisterContingent(event)} className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-5">
                 <div>
                   <h2 className="font-bold text-slate-800">Register Contingent</h2>
                   <p className="text-xs text-slate-500 mt-1">Enter the contingent details and add its complete participant roster before registering.</p>
@@ -1739,9 +1772,10 @@ export default function App() {
                     <button
                       key={st}
                       onClick={() => handleJamboreeStatusChange(st)}
+                      disabled={activeRole !== 'System Administrator'}
                       className={`px-4 py-2 rounded-lg text-sm font-semibold border ${
                         settings.status === st ? 'bg-[#115E34] text-white border-[#115E34]' : 'bg-white text-slate-700 border-slate-300'
-                      }`}
+                      } disabled:cursor-not-allowed disabled:opacity-50`}
                     >
                       {st}
                     </button>
@@ -1907,6 +1941,87 @@ export default function App() {
               >
                 <CheckCircle2 className="h-4 w-4" />
                 {registrationBusy ? 'Saving registration...' : 'Confirm & Mark Paid'}
+              </button>
+            </footer>
+          </section>
+        </div>
+      )}
+
+      {selectedRegistrationBreakdown && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setSelectedRegistrationBreakdown(null);
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="registration-breakdown-title"
+            className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-xl bg-white shadow-2xl"
+          >
+            <div id="printable-registration-breakdown" className="overflow-y-auto p-6">
+              <header className="mb-6 border-b border-slate-300 pb-4 text-center">
+                <div className="text-xs font-bold uppercase tracking-widest text-slate-600">Boy Scouts of the Philippines · Agusan Council</div>
+                <h2 id="registration-breakdown-title" className="mt-1 text-xl font-bold text-slate-900">{settings.jamboreeName}</h2>
+                <p className="mt-1 text-sm text-slate-600">{settings.venue}</p>
+                <h3 className="mt-4 text-lg font-bold text-slate-900">
+                  Registered Participants by {selectedRegistrationBreakdown.type === 'division' ? 'District' : 'School / Unit'}
+                </h3>
+                <p className="mt-1 text-sm text-slate-600">
+                  {selectedRegistrationBreakdown.type === 'division'
+                    ? `Division: ${selectedRegistrationBreakdown.item.name}`
+                    : `Division: ${selectedRegistrationBreakdown.item.division} · District: ${selectedRegistrationBreakdown.item.district}`}
+                </p>
+                <p className="mt-1 text-xs text-slate-500">Report generated {new Date().toLocaleDateString()}</p>
+              </header>
+
+              <table className="w-full border-collapse text-left text-sm">
+                <thead>
+                  <tr className="border-b-2 border-slate-400 text-xs uppercase text-slate-600">
+                    <th className="py-2 pr-4">#</th>
+                    <th className="py-2 pr-4">{selectedRegistrationBreakdown.type === 'division' ? 'District' : 'School / Unit'}</th>
+                    <th className="py-2 text-right">Number of Participants</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {registrationBreakdownRows.map((row, index) => (
+                    <tr key={row.key} className="border-b border-slate-200">
+                      <td className="py-3 pr-4 text-slate-500">{index + 1}</td>
+                      <td className="py-3 pr-4 font-medium text-slate-900">{row.name}</td>
+                      <td className="py-3 text-right font-mono">{row.value}</td>
+                    </tr>
+                  ))}
+                  {registrationBreakdownRows.length === 0 && (
+                    <tr>
+                      <td colSpan="3" className="py-6 text-center text-slate-500">No participants are currently registered in this breakdown.</td>
+                    </tr>
+                  )}
+                </tbody>
+                <tfoot>
+                  <tr className="border-t-2 border-slate-400 font-bold">
+                    <td colSpan="2" className="py-3 pr-4">Total Participants</td>
+                    <td className="py-3 text-right font-mono">{registrationBreakdownTotal}</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+
+            <footer className="flex justify-end gap-2 border-t border-slate-200 bg-slate-50 p-4 print:hidden">
+              <button
+                type="button"
+                onClick={() => setSelectedRegistrationBreakdown(null)}
+                className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700"
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="flex items-center gap-2 rounded-lg bg-[#115E34] px-4 py-2 text-sm font-semibold text-white"
+              >
+                <Printer className="h-4 w-4" /> Print Report
               </button>
             </footer>
           </section>

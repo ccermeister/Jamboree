@@ -339,7 +339,7 @@ export default function CashAdvanceManagement({
           </div>
         </div>
 
-        <form onSubmit={handleRequestSubmit} className="mt-5 space-y-4 border-t border-slate-100 pt-4">
+        <form hidden={activeRole === 'Viewer'} onSubmit={handleRequestSubmit} className="mt-5 space-y-4 border-t border-slate-100 pt-4">
           <h3 className="text-sm font-bold text-slate-800">Submit Cash Advance Request</h3>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
             <label className="text-xs font-semibold text-slate-600">
@@ -472,7 +472,7 @@ export default function CashAdvanceManagement({
                               Record Release
                             </button>
                           )}
-                          {!isLocked && ['Open', 'Ongoing'].includes(advance.status) &&
+                          {activeRole !== 'Viewer' && !isLocked && ['Open', 'Ongoing'].includes(advance.status) &&
                             (advance.requesterId === profile.id || canManageCashAdvances) && (
                             <button type="button" onClick={() => startLiquidation(advance)} className="rounded bg-emerald-700 px-2.5 py-1 text-xs font-semibold text-white">
                               Submit Liquidation
