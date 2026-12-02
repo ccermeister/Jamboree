@@ -66,6 +66,32 @@ const INITIAL_ADVANCES = [];
 
 const INITIAL_LIQUIDATIONS = [];
 
+function RegistrationPieTooltip({ active, payload }) {
+  const entry = payload?.[0]?.payload;
+  if (!active || !entry) return null;
+
+  return (
+    <div className="max-w-64 rounded-lg border border-slate-200 bg-white p-3 text-sm shadow-lg">
+      <div className="font-semibold text-slate-900">{entry.district || entry.name}</div>
+      {entry.division && <div className="text-xs text-slate-500">{entry.division}</div>}
+      <div className="mt-1 font-medium text-slate-700">{entry.value} participants</div>
+      {entry.schools?.length > 0 && (
+        <div className="mt-2 border-t border-slate-100 pt-2">
+          <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Registered from</div>
+          <ul className="max-h-40 space-y-1 overflow-y-auto text-xs">
+            {entry.schools.map((school) => (
+              <li key={school.key} className="flex items-start justify-between gap-3">
+                <span className="break-words text-slate-700">{school.name}</span>
+                <span className="shrink-0 font-mono text-slate-600">{school.value}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function App() {
   const [session, setSession] = useState(null);
   const [profile, setProfile] = useState(null);
@@ -791,8 +817,22 @@ export default function App() {
     const name = `${districtName} (${divisionName})`;
     const district = districts.find((item) => item.name === name);
     const count = participants.filter((participant) => participant.groupId === group.id).length;
-    if (district) district.value += count;
-    else districts.push({ name, value: count, division: divisionName, district: districtName });
+    const schoolName = group.school.trim() || 'Unspecified School';
+    const schoolKey = schoolName.toLocaleLowerCase();
+    if (district) {
+      district.value += count;
+      const school = district.schools.find((item) => item.key === schoolKey);
+      if (school) school.value += count;
+      else if (count > 0) district.schools.push({ key: schoolKey, name: schoolName, value: count });
+    } else {
+      districts.push({
+        name,
+        value: count,
+        division: divisionName,
+        district: districtName,
+        schools: count > 0 ? [{ key: schoolKey, name: schoolName, value: count }] : [],
+      });
+    }
     return districts;
   }, []).filter((district) => district.value > 0);
   const registrationBreakdownRows = selectedRegistrationBreakdown?.type === 'division'
@@ -1133,7 +1173,7 @@ export default function App() {
                                 <Cell key={division.name} fill={chartColors[index % chartColors.length]} />
                               ))}
                             </Pie>
-                            <Tooltip formatter={(value) => [`${value} participants`, 'Registered']} />
+                            <Tooltip content={<RegistrationPieTooltip />} />
                           </PieChart>
                         </ResponsiveContainer>
                       </div>
@@ -1169,7 +1209,7 @@ export default function App() {
                                 <Cell key={district.name} fill={chartColors[index % chartColors.length]} />
                               ))}
                             </Pie>
-                            <Tooltip formatter={(value) => [`${value} participants`, 'Registered']} />
+                            <Tooltip content={<RegistrationPieTooltip />} />
                           </PieChart>
                         </ResponsiveContainer>
                       </div>
