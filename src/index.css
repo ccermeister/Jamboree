@@ -12,7 +12,6 @@
     visibility: visible;
   }
   #printable-crv-voucher,
-  #printable-contingent-registration,
   #printable-registration-breakdown {
     position: fixed;
     left: 0;
@@ -27,11 +26,53 @@
     overflow: visible !important;
     background: white !important;
   }
+  body:has(#contingent-registration-modal) #root > div {
+    display: block !important;
+    min-height: 0 !important;
+  }
+  body:has(#contingent-registration-modal) #root > div > * {
+    display: none !important;
+  }
+  body:has(#contingent-registration-modal) #root > div > #contingent-registration-modal {
+    display: block !important;
+    position: static !important;
+    width: auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+    background: transparent !important;
+  }
+  #contingent-registration-modal > section {
+    display: block !important;
+    position: static !important;
+    width: auto !important;
+    max-width: none !important;
+    max-height: none !important;
+    overflow: visible !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
   #printable-contingent-registration {
     box-sizing: border-box;
+    position: static !important;
+    left: auto !important;
+    top: auto !important;
+    width: auto !important;
     max-height: none !important;
     overflow: visible !important;
     background: white !important;
+  }
+  #printable-contingent-registration header {
+    break-inside: avoid;
+  }
+  #printable-contingent-registration .grid {
+    break-inside: avoid;
+  }
+  #printable-contingent-registration thead {
+    display: table-header-group;
+  }
+  #printable-contingent-registration tr {
+    break-inside: avoid;
   }
   #printable-contingent-registration .overflow-x-auto {
     overflow: visible !important;
