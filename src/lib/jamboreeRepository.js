@@ -39,7 +39,7 @@ export async function loadJamboreeData(profile) {
     client.from('fee_rates').select('category, amount'),
     client.from('registration_groups').select('*').order('created_at', { ascending: false }),
     client.from('participants').select('*').order('created_at', { ascending: false }),
-    client.from('payments').select('participant_id, amount, voided_at'),
+    client.from('payments').select('participant_id, amount, payment_date, voided_at'),
     client.from('crv_vouchers').select('*').order('created_at', { ascending: false }),
     client.from('donations').select('*').order('created_at', { ascending: false }),
     client.from('external_funds').select('*').order('date_received', { ascending: false }),
@@ -106,6 +106,10 @@ export async function loadJamboreeData(profile) {
     },
     rates: Object.fromEntries(ratesRows.map((rate) => [rate.category, Number(rate.amount)])),
     registrationCollections: activePaymentsRows.reduce((sum, payment) => sum + Number(payment.amount), 0),
+    registrationPayments: activePaymentsRows.map((payment) => ({
+      date: payment.payment_date,
+      amount: Number(payment.amount),
+    })),
     participantHistory: participantsRows.map((participant) => ({
       id: participant.participant_code,
       fullName: participant.full_name,

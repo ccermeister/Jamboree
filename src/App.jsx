@@ -13,6 +13,7 @@ import { isSupabaseConfigured, supabase } from './lib/supabase';
 import CashAdvanceManagement from './components/CashAdvanceManagement';
 import ContingentEditModal from './components/ContingentEditModal';
 import ExternalFundsManagement from './components/ExternalFundsManagement';
+import FinancialReports from './components/FinancialReports';
 import {
   archiveRegistrationGroup,
   loadJamboreeData,
@@ -86,6 +87,7 @@ export default function App() {
   const [groups, setGroups] = useState(INITIAL_GROUPS);
   const [participants, setParticipants] = useState(INITIAL_PARTICIPANTS);
   const [registrationCollections, setRegistrationCollections] = useState(0);
+  const [registrationPayments, setRegistrationPayments] = useState([]);
   const [externalFunds, setExternalFunds] = useState([]);
   const [participantHistory, setParticipantHistory] = useState([]);
   const [nextGroupNumber, setNextGroupNumber] = useState(1);
@@ -143,6 +145,7 @@ export default function App() {
     setGroups(data.groups);
     setParticipants(data.participants);
     setRegistrationCollections(data.registrationCollections);
+    setRegistrationPayments(data.registrationPayments);
     setExternalFunds(data.externalFunds);
     setParticipantHistory(data.participantHistory);
     setNextGroupNumber(data.nextGroupNumber);
@@ -745,6 +748,7 @@ export default function App() {
     { id: 'externalFunds', label: 'External Funds', icon: Landmark },
     { id: 'pricing', label: 'Registration Pricing', icon: Banknote },
     { id: 'advances', label: 'Cash Advances & Liquidations', icon: Banknote },
+    { id: 'reports', label: 'Financial Reports', icon: FileBarChart2 },
     { id: 'settings', label: 'Jamboree & Audit Setup', icon: Settings },
   ];
 
@@ -1127,20 +1131,32 @@ export default function App() {
                 <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
                   <h2 className="font-bold text-slate-800 mb-3">Recent CRV Issuances</h2>
                   <div className="space-y-3">
-                    {crvs.slice(0, 5).map((c) => (
-                      <div key={c.crvNo} className="flex items-center justify-between text-sm border-b border-slate-100 pb-2">
-                        <div>
-                          <div className="font-mono font-bold text-emerald-800">{c.crvNo}</div>
-                          <div className="text-xs text-slate-500 truncate max-w-[180px]">{c.party}</div>
+                    {crvs.slice(0, 5).map((c) => {
+                      const isCashAdvance = c.type === 'Cash Advance Release';
+                      const advance = isCashAdvance
+                        ? advances.find((item) => item.crvNo === c.crvNo)
+                        : null;
+                      const isLiquidated = advance?.status === 'Liquidated';
+                      return (
+                        <div key={c.crvNo} className="flex items-center justify-between text-sm border-b border-slate-100 pb-2">
+                          <div>
+                            <div className="font-mono font-bold text-emerald-800">{c.crvNo}</div>
+                            <div className="text-xs text-slate-500 truncate max-w-[180px]">{c.party}</div>
+                          </div>
+                          <div className="text-right">
+                            <div className="font-semibold">{formatPHP(c.amount)}</div>
+                            {isCashAdvance && (
+                              <div className={`mt-1 text-xs font-semibold ${isLiquidated ? 'text-emerald-700' : 'text-amber-700'}`}>
+                                {isLiquidated ? 'Liquidated' : 'Unliquidated'}
+                              </div>
+                            )}
+                            <button onClick={() => setSelectedCrv(c)} className="text-xs text-emerald-700 hover:underline">
+                              View Voucher
+                            </button>
+                          </div>
                         </div>
-                        <div className="text-right">
-                          <div className="font-semibold">{formatPHP(c.amount)}</div>
-                          <button onClick={() => setSelectedCrv(c)} className="text-xs text-emerald-700 hover:underline">
-                            View Voucher
-                          </button>
-                        </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               </div>
@@ -1686,21 +1702,24 @@ export default function App() {
 
           {/* REPORTS */}
           {activeTab === 'reports' && (
-            <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-4">
-              <h2 className="font-bold text-slate-800 text-base">Jamboree Statement of Cash Receipts & Disbursements</h2>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
-                <div className="p-4 bg-slate-50 rounded-lg border border-slate-200 space-y-2">
-                  <div className="font-bold text-emerald-900">CASH INFLOWS</div>
-                  <div className="flex justify-between"><span>Registration Fee Collections:</span><span className="font-mono">{formatPHP(metrics.totalCollected)}</span></div>
-                  <div className="flex justify-between"><span>Council Funds:</span><span className="font-mono">{formatPHP(metrics.totalCouncilFunds)}</span></div>
-                  <div className="flex justify-between"><span>External Donation Funds:</span><span className="font-mono">{formatPHP(metrics.totalExternalDonationFunds)}</span></div>
-                  <div className="flex justify-between"><span>Segregated Monetary Donations:</span><span className="font-mono">{formatPHP(metrics.totalDonations)}</span></div>
-                  <div className="flex justify-between font-bold border-t pt-2"><span>Total Inflows:</span><span className="font-mono">{formatPHP(metrics.totalCollected + metrics.totalCouncilFunds + metrics.totalExternalDonationFunds + metrics.totalDonations)}</span></div>
-                </div>
-                <div className="p-4 bg-slate-50 rounded-lg border border-slate-200 space-y-2">
-                  <div className="font-bold text-rose-900">OUTFLOWS & ADVANCES</div>
-                  <div className="flex justify-between"><span>Approved / Released Cash Advances:</span><span className="font-mono">{formatPHP(metrics.releasedAdvances)}</span></div>
-                  <div className="flex justify-between font-bold border-t pt-2"><span>Net Ending Cash Position:</span><span className="font-mono">{formatPHP(metrics.totalCash)}</span></div>
+            <div className="space-y-6">
+              <FinancialReports registrationPayments={registrationPayments} liquidations={liquidations} />
+              <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-4">
+                <h2 className="font-bold text-slate-800 text-base">Jamboree Statement of Cash Receipts & Disbursements</h2>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                  <div className="p-4 bg-slate-50 rounded-lg border border-slate-200 space-y-2">
+                    <div className="font-bold text-emerald-900">CASH INFLOWS</div>
+                    <div className="flex justify-between"><span>Registration Fee Collections:</span><span className="font-mono">{formatPHP(metrics.totalCollected)}</span></div>
+                    <div className="flex justify-between"><span>Council Funds:</span><span className="font-mono">{formatPHP(metrics.totalCouncilFunds)}</span></div>
+                    <div className="flex justify-between"><span>External Donation Funds:</span><span className="font-mono">{formatPHP(metrics.totalExternalDonationFunds)}</span></div>
+                    <div className="flex justify-between"><span>Segregated Monetary Donations:</span><span className="font-mono">{formatPHP(metrics.totalDonations)}</span></div>
+                    <div className="flex justify-between font-bold border-t pt-2"><span>Total Inflows:</span><span className="font-mono">{formatPHP(metrics.totalCollected + metrics.totalCouncilFunds + metrics.totalExternalDonationFunds + metrics.totalDonations)}</span></div>
+                  </div>
+                  <div className="p-4 bg-slate-50 rounded-lg border border-slate-200 space-y-2">
+                    <div className="font-bold text-rose-900">OUTFLOWS & ADVANCES</div>
+                    <div className="flex justify-between"><span>Approved / Released Cash Advances:</span><span className="font-mono">{formatPHP(metrics.releasedAdvances)}</span></div>
+                    <div className="flex justify-between font-bold border-t pt-2"><span>Net Ending Cash Position:</span><span className="font-mono">{formatPHP(metrics.totalCash)}</span></div>
+                  </div>
                 </div>
               </div>
             </div>
