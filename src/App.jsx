@@ -1650,6 +1650,7 @@ export default function App() {
               reimbursements={cashAdvanceReimbursements}
               history={cashAdvanceHistory}
               registrationCollections={metrics.totalCollected}
+              activeExternalFunds={metrics.totalCouncilFunds + metrics.totalExternalDonationFunds}
               profile={profile}
               activeRole={activeRole}
               isLocked={isLocked}

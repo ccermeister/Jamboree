@@ -80,6 +80,7 @@ export default function CashAdvanceManagement({
   reimbursements,
   history,
   registrationCollections,
+  activeExternalFunds,
   profile,
   activeRole,
   isLocked,
@@ -335,9 +336,16 @@ export default function CashAdvanceManagement({
               Approval does not deduct funds. Cash is deducted from Scout Registration Collections only when Finance Admin records release.
             </p>
           </div>
-          <div className="rounded-lg bg-emerald-50 px-4 py-3 text-right">
-            <div className="text-xs font-semibold uppercase text-emerald-800">Available Scout Registration Collections</div>
-            <div className="mt-1 font-mono text-lg font-bold text-emerald-900">{formatPHP(availableCollections)}</div>
+          <div className="flex flex-wrap gap-3">
+            <div className="rounded-lg bg-emerald-50 px-4 py-3 text-right">
+              <div className="text-xs font-semibold uppercase text-emerald-800">Available Scout Registration Collections</div>
+              <div className="mt-1 font-mono text-lg font-bold text-emerald-900">{formatPHP(availableCollections)}</div>
+            </div>
+            <div className="rounded-lg bg-blue-50 px-4 py-3 text-right">
+              <div className="text-xs font-semibold uppercase text-blue-800">Active External Funds</div>
+              <div className="mt-1 font-mono text-lg font-bold text-blue-900">{formatPHP(activeExternalFunds)}</div>
+              <div className="mt-1 text-xs text-blue-700">Council and donation funds</div>
+            </div>
           </div>
         </div>
 
