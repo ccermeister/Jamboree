@@ -79,8 +79,8 @@ export default function CashAdvanceManagement({
   transactions,
   reimbursements,
   history,
-  registrationCollections,
-  activeExternalFunds,
+  totalFundsAvailable,
+  totalUnliquidated,
   profile,
   activeRole,
   isLocked,
@@ -115,16 +115,6 @@ export default function CashAdvanceManagement({
   const canManageCashAdvances = activeRole === 'Finance Admin' ||
     (activeRole === 'System Administrator' && profile.can_self_approve_cash_advances);
   const canSelfApprove = activeRole === 'System Administrator' && profile.can_self_approve_cash_advances;
-
-  const availableCollections = useMemo(() => {
-    const releases = transactions
-      .filter((entry) => entry.type === 'Cash Advance Release')
-      .reduce((sum, entry) => sum + entry.amount, 0);
-    const returns = transactions
-      .filter((entry) => entry.type === 'Returned Cash')
-      .reduce((sum, entry) => sum + entry.amount, 0);
-    return registrationCollections - releases + returns;
-  }, [registrationCollections, transactions]);
 
   const amountTotals = useMemo(() => expenseItems.reduce((totals, item) => {
     const amount = Number(item.amount);
@@ -333,18 +323,18 @@ export default function CashAdvanceManagement({
           <div>
             <h2 className="font-bold text-slate-800">Cash Advance & Liquidation Management</h2>
             <p className="mt-1 text-xs text-slate-500">
-              Approval does not deduct funds. Cash is deducted from Scout Registration Collections only when Finance Admin records release.
+              Approval does not deduct funds. Releases reduce total available funds immediately; returned cash is added back. Unliquidated advances are shown separately.
             </p>
           </div>
           <div className="flex flex-wrap gap-3">
             <div className="rounded-lg bg-emerald-50 px-4 py-3 text-right">
-              <div className="text-xs font-semibold uppercase text-emerald-800">Available Scout Registration Collections</div>
-              <div className="mt-1 font-mono text-lg font-bold text-emerald-900">{formatPHP(availableCollections)}</div>
+              <div className="text-xs font-semibold uppercase text-emerald-800">Total Funds Available</div>
+              <div className="mt-1 font-mono text-lg font-bold text-emerald-900">{formatPHP(totalFundsAvailable)}</div>
             </div>
-            <div className="rounded-lg bg-blue-50 px-4 py-3 text-right">
-              <div className="text-xs font-semibold uppercase text-blue-800">Active External Funds</div>
-              <div className="mt-1 font-mono text-lg font-bold text-blue-900">{formatPHP(activeExternalFunds)}</div>
-              <div className="mt-1 text-xs text-blue-700">Council and donation funds</div>
+            <div className="rounded-lg bg-amber-50 px-4 py-3 text-right">
+              <div className="text-xs font-semibold uppercase text-amber-800">Total Unliquidated</div>
+              <div className="mt-1 font-mono text-lg font-bold text-amber-900">{formatPHP(totalUnliquidated)}</div>
+              <div className="mt-1 text-xs text-amber-700">Released advances awaiting finalization</div>
             </div>
           </div>
         </div>

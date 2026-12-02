@@ -314,6 +314,15 @@ export default function App() {
     const verifiedCashAdvanceExpenses = cashAdvanceTransactions
       .filter((transaction) => transaction.type === 'Verified Expense')
       .reduce((sum, transaction) => sum + transaction.amount, 0);
+    const releasedCashAdvances = cashAdvanceTransactions
+      .filter((transaction) => transaction.type === 'Cash Advance Release')
+      .reduce((sum, transaction) => sum + transaction.amount, 0);
+    const returnedCashAdvances = cashAdvanceTransactions
+      .filter((transaction) => transaction.type === 'Returned Cash')
+      .reduce((sum, transaction) => sum + transaction.amount, 0);
+    const totalUnliquidated = advances
+      .filter((advance) => ['Open', 'Ongoing'].includes(advance.status))
+      .reduce((sum, advance) => sum + advance.amount, 0);
     const totalScouts = participants.filter((participant) => participant.category !== 'Unit Leader').length;
     const totalLeaders = participants.length - totalScouts;
     return {
@@ -328,7 +337,10 @@ export default function App() {
       totalExternalDonationFunds,
       totalCash,
       releasedAdvances,
-      cashAvailable: totalCollected + totalCouncilFunds + totalExternalDonationFunds - verifiedCashAdvanceExpenses,
+      releasedCashAdvances,
+      returnedCashAdvances,
+      totalUnliquidated,
+      cashAvailable: totalCollected + totalCouncilFunds + totalExternalDonationFunds - releasedCashAdvances + returnedCashAdvances,
       verifiedCashAdvanceExpenses,
     };
   }, [participants, registrationCollections, donations, externalFunds, accounts, advances, cashAdvanceTransactions]);
@@ -1034,7 +1046,7 @@ export default function App() {
                     <div className="flex justify-between gap-2"><span>Jamboree Registration</span><span className="font-mono">{formatPHP(metrics.totalCollected)}</span></div>
                     <div className="flex justify-between gap-2"><span>Council Funds</span><span className="font-mono">{formatPHP(metrics.totalCouncilFunds)}</span></div>
                     <div className="flex justify-between gap-2"><span>Donation Funds</span><span className="font-mono">{formatPHP(metrics.totalExternalDonationFunds)}</span></div>
-                    <div className="flex justify-between gap-2 border-t border-slate-100 pt-1"><span>Total Expenses</span><span className="font-mono">−{formatPHP(metrics.verifiedCashAdvanceExpenses)}</span></div>
+                    <div className="flex justify-between gap-2 border-t border-slate-100 pt-1"><span>Cash Advances Released (net of returns)</span><span className="font-mono">−{formatPHP(metrics.releasedCashAdvances - metrics.returnedCashAdvances)}</span></div>
                   </div>
                 </div>
                 <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
@@ -1649,8 +1661,8 @@ export default function App() {
               transactions={cashAdvanceTransactions}
               reimbursements={cashAdvanceReimbursements}
               history={cashAdvanceHistory}
-              registrationCollections={metrics.totalCollected}
-              activeExternalFunds={metrics.totalCouncilFunds + metrics.totalExternalDonationFunds}
+              totalFundsAvailable={metrics.cashAvailable}
+              totalUnliquidated={metrics.totalUnliquidated}
               profile={profile}
               activeRole={activeRole}
               isLocked={isLocked}
