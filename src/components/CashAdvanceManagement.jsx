@@ -344,8 +344,8 @@ export default function CashAdvanceManagement({
     }
   };
 
-  const printCashAdvances = (target) => {
-    const bodyClass = target === 'all' ? 'printing-cash-advances' : 'printing-cash-advance-modal';
+  const printCashAdvanceModal = () => {
+    const bodyClass = 'printing-cash-advance-modal';
     const cleanup = () => document.body.classList.remove(bodyClass);
     document.body.classList.add(bodyClass);
     window.addEventListener('afterprint', cleanup, { once: true });
@@ -357,6 +357,58 @@ export default function CashAdvanceManagement({
       cleanup();
       console.error('Unable to print cash advances:', error);
       notify(`Unable to print cash advances: ${error.message}`, 'error');
+    }
+  };
+
+  const printAllCashAdvances = () => {
+    const report = document.getElementById('printable-cash-advances');
+    if (!report) return notify('Cash advance print report is unavailable.', 'error');
+
+    const printWindow = window.open('', '_blank');
+    if (!printWindow) return notify('Allow pop-ups to print all cash advances.', 'error');
+
+    try {
+      printWindow.opener = null;
+      printWindow.document.open();
+      printWindow.document.write(`<!doctype html>
+        <html>
+          <head>
+            <meta charset="utf-8">
+            <title>Cash Advance Records</title>
+            <style>
+              @page { size: landscape; margin: 0.35in; }
+              * { box-sizing: border-box; }
+              body { margin: 0; color: #0f172a; font: 9pt/1.3 Arial, sans-serif; }
+              .print-header { margin-bottom: 14px; border-bottom: 2px solid #0f172a; padding-bottom: 8px; }
+              .print-header h1 { margin: 0; font-size: 18pt; }
+              .print-header p { margin: 4px 0 0; color: #475569; }
+              .print-advance + .print-advance { break-before: page; page-break-before: always; }
+              .print-advance { break-inside: auto; }
+              h2 { margin: 10px 0 6px; font-size: 13pt; }
+              h3 { margin: 10px 0 5px; font-size: 10pt; }
+              table { width: 100%; border-collapse: collapse; table-layout: auto; font-size: 8pt; }
+              thead { display: table-header-group; }
+              tr { break-inside: avoid; page-break-inside: avoid; }
+              th, td { border: 1px solid #cbd5e1; padding: 4px 6px; text-align: left; vertical-align: top; }
+              th { background: #f1f5f9; }
+              .print-history p, .print-liquidation p { margin: 3px 0; break-inside: avoid; orphans: 2; widows: 2; }
+              .print-history span { color: #64748b; }
+            </style>
+          </head>
+          <body>${report.innerHTML}</body>
+        </html>`);
+      printWindow.document.close();
+      printWindow.addEventListener('afterprint', () => printWindow.close(), { once: true });
+      window.setTimeout(() => {
+        if (!printWindow.closed) {
+          printWindow.focus();
+          printWindow.print();
+        }
+      }, 250);
+    } catch (error) {
+      printWindow.close();
+      console.error('Unable to print all cash advances:', error);
+      notify(`Unable to print all cash advances: ${error.message || 'Unexpected print error.'}`, 'error');
     }
   };
 
@@ -528,7 +580,7 @@ export default function CashAdvanceManagement({
           </div>
           <button
             type="button"
-            onClick={() => printCashAdvances('all')}
+            onClick={printAllCashAdvances}
             className="shrink-0 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
           >
             Print All
@@ -732,7 +784,7 @@ export default function CashAdvanceManagement({
                                       </button>
                                     </>
                                   )}
-                                  <button type="button" onClick={() => printCashAdvances('modal')} className="print:hidden rounded bg-[#115E34] px-3 py-1.5 text-sm font-semibold text-white">Print</button>
+                                  <button type="button" onClick={printCashAdvanceModal} className="print:hidden rounded bg-[#115E34] px-3 py-1.5 text-sm font-semibold text-white">Print</button>
                                   <button type="button" onClick={() => setExpandedAdvanceId(null)} className="print:hidden min-h-10 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold">Close</button>
                                 </div>
                               </div>
