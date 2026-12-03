@@ -518,7 +518,106 @@ export default function CashAdvanceManagement({
             Print All
           </button>
         </div>
-        <div className="overflow-x-auto">
+        <div className="space-y-3 p-3 xl:hidden">
+          {advances.map((advance) => {
+            const liquidation = liquidations.find((item) => item.advanceId === advance.id);
+            const requestHistoryEntry = history.find((entry) => entry.advanceId === advance.dbId && entry.event === 'Request submitted');
+            return (
+              <article key={advance.dbId} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <h4 className="break-all font-mono text-sm font-bold text-slate-900">{advance.id}</h4>
+                    <p className="mt-1 text-xs text-slate-500">Requested {advance.requestDate}</p>
+                  </div>
+                  <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-800">{advance.status}</span>
+                </div>
+
+                <dl className="mt-4 grid grid-cols-2 gap-x-3 gap-y-3 text-sm">
+                  <div className="col-span-2 min-w-0">
+                    <dt className="text-xs font-medium text-slate-500">Recipient / Payee</dt>
+                    <dd className="mt-0.5 break-words font-semibold text-slate-900">{advance.requester}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs font-medium text-slate-500">Amount</dt>
+                    <dd className="mt-0.5 font-mono font-bold text-slate-900">{formatPHP(advance.amount)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs font-medium text-slate-500">Funding source</dt>
+                    <dd className="mt-0.5 break-words text-slate-800">Total Cash/Funds</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs font-medium text-slate-500">Category</dt>
+                    <dd className="mt-0.5 break-words text-slate-800">{advance.category || 'Not specified'}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs font-medium text-slate-500">Requested by</dt>
+                    <dd className="mt-0.5 break-words text-slate-800">{requestHistoryEntry?.actorName || 'Staff member'}</dd>
+                  </div>
+                  <div className="col-span-2 min-w-0">
+                    <dt className="text-xs font-medium text-slate-500">Purpose</dt>
+                    <dd className="mt-0.5 whitespace-pre-wrap break-words text-slate-800">{advance.purpose || 'Not provided'}</dd>
+                  </div>
+                  {advance.remarks && (
+                    <div className="col-span-2 min-w-0">
+                      <dt className="text-xs font-medium text-slate-500">Remarks</dt>
+                      <dd className="mt-0.5 whitespace-pre-wrap break-words text-slate-800">{advance.remarks}</dd>
+                    </div>
+                  )}
+                  {advance.reviewedByName && (
+                    <div className="col-span-2 min-w-0">
+                      <dt className="text-xs font-medium text-slate-500">Reviewed by</dt>
+                      <dd className="mt-0.5 break-words text-slate-800">{advance.reviewedByName}</dd>
+                    </div>
+                  )}
+                </dl>
+
+                {liquidation?.differenceFlagged && (
+                  <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">Balance difference flagged</p>
+                )}
+                <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <button
+                    type="button"
+                    onClick={() => setExpandedAdvanceId(advance.dbId)}
+                    className="min-h-11 rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700"
+                  >
+                    {canManageCashAdvances && !isLocked && advance.status === 'Pending' ? 'Review Request & Decide' : 'View Full Details'}
+                  </button>
+                  {canManageCashAdvances && !isLocked && advance.status === 'Approved' && (
+                    <button
+                      type="button"
+                      onClick={() => { setReleaseAdvanceId(advance.dbId); setReleaseReceipt(null); }}
+                      className="min-h-11 rounded-lg bg-amber-600 px-3 py-2 text-sm font-semibold text-white"
+                    >
+                      Record Release
+                    </button>
+                  )}
+                  {activeRole !== 'Viewer' && !isLocked && ['Open', 'Ongoing'].includes(advance.status) &&
+                    (advance.requesterId === profile.id || canManageCashAdvances) && (
+                    <button
+                      type="button"
+                      onClick={() => startLiquidation(advance)}
+                      className="min-h-11 rounded-lg bg-emerald-700 px-3 py-2 text-sm font-semibold text-white"
+                    >
+                      Submit Liquidation
+                    </button>
+                  )}
+                </div>
+                {releaseAdvanceId === advance.dbId && (
+                  <form onSubmit={(event) => handleRelease(event, advance)} className="mt-3 space-y-3 rounded-lg border border-amber-200 bg-amber-50 p-3">
+                    <p className="text-sm text-amber-900">Confirm funds were handed to {advance.requester}.</p>
+                    <DocumentUpload label="Release receipt / acknowledgment" file={releaseReceipt} onChange={(event) => setReleaseReceipt(event.target.files?.[0] || null)} />
+                    <div className="flex flex-wrap gap-2">
+                      <button disabled={releaseBusy} className="min-h-10 rounded-lg bg-amber-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">{releaseBusy ? 'Recording…' : 'Confirm Release'}</button>
+                      <button type="button" onClick={() => setReleaseAdvanceId(null)} className="min-h-10 rounded-lg border border-slate-300 px-3 py-2 text-sm">Cancel</button>
+                    </div>
+                  </form>
+                )}
+              </article>
+            );
+          })}
+          {advances.length === 0 && <p className="py-8 text-center text-sm text-slate-500">No cash advance requests yet.</p>}
+        </div>
+        <div className="relative overflow-x-auto max-xl:absolute max-xl:left-0 max-xl:top-0 max-xl:h-0 max-xl:w-0 max-xl:overflow-hidden xl:static xl:block">
           <table className="w-full min-w-[900px] text-left text-sm">
             <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500">
               <tr>
@@ -533,6 +632,7 @@ export default function CashAdvanceManagement({
               {advances.map((advance) => {
                 const liquidation = liquidations.find((item) => item.advanceId === advance.id);
                 const isExpanded = expandedAdvanceId === advance.dbId;
+                const requestHistoryEntry = history.find((entry) => entry.advanceId === advance.dbId && entry.event === 'Request submitted');
                 return (
                   <React.Fragment key={advance.dbId}>
                     <tr>
@@ -596,20 +696,33 @@ export default function CashAdvanceManagement({
                     {isExpanded && (
                       <tr>
                         <td colSpan="5" className="p-0">
-                          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
-                            <section id="printable-cash-advance-modal" role="dialog" aria-modal="true" aria-label={`Cash advance details ${advance.id}`} className="max-h-full w-full max-w-6xl overflow-y-auto rounded-xl bg-slate-50 p-4 shadow-xl">
-                              <div className="mb-4 flex items-center justify-between gap-3">
-                                <h3 className="text-lg font-bold text-slate-900">Cash Advance Details · {advance.id}</h3>
-                                <div className="flex gap-2">
+                          <div id="cash-advance-modal-overlay" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-0 sm:p-2 xl:p-4">
+                            <section id="printable-cash-advance-modal" role="dialog" aria-modal="true" aria-label={`Cash advance details ${advance.id}`} className="h-[100dvh] max-h-[100dvh] w-full max-w-none overflow-y-auto rounded-none bg-slate-50 p-3 shadow-xl sm:p-4 xl:h-auto xl:max-h-full xl:max-w-6xl xl:rounded-xl">
+                              <div className="sticky top-0 z-10 -mx-3 -mt-3 mb-4 flex flex-col gap-3 border-b border-slate-200 bg-slate-50 px-3 py-3 sm:-mx-4 sm:-mt-4 sm:px-4 xl:static xl:mx-0 xl:mt-0 xl:flex-row xl:items-center xl:justify-between xl:gap-3 xl:border-b-0 xl:px-0 xl:py-0">
+                                <h3 className="break-words text-base font-bold text-slate-900 sm:text-lg">Cash Advance Details · {advance.id}</h3>
+                                <div className="flex flex-wrap gap-2">
+                                  {canManageCashAdvances && !isLocked && advance.status === 'Pending' &&
+                                    (advance.requesterId !== profile.id || canSelfApprove) && (
+                                    <>
+                                      <button type="button" disabled={Boolean(busyAction)} onClick={() => handleReview(advance, 'Approved')} className="min-h-10 flex-1 rounded-lg bg-emerald-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50 sm:flex-none">
+                                        {busyAction === `${advance.dbId}:Approved` ? 'Approving…' : 'Approve Request'}
+                                      </button>
+                                      <button type="button" disabled={Boolean(busyAction)} onClick={() => handleReview(advance, 'Rejected')} className="min-h-10 flex-1 rounded-lg border border-rose-300 bg-white px-3 py-2 text-sm font-semibold text-rose-700 disabled:opacity-50 sm:flex-none">
+                                        {busyAction === `${advance.dbId}:Rejected` ? 'Rejecting…' : 'Reject'}
+                                      </button>
+                                    </>
+                                  )}
                                   <button type="button" onClick={() => window.print()} className="print:hidden rounded bg-[#115E34] px-3 py-1.5 text-sm font-semibold text-white">Print</button>
-                                  <button type="button" onClick={() => setExpandedAdvanceId(null)} className="print:hidden rounded border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold">Close</button>
+                                  <button type="button" onClick={() => setExpandedAdvanceId(null)} className="print:hidden min-h-10 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold">Close</button>
                                 </div>
                               </div>
-                          <div className="grid gap-4 lg:grid-cols-2">
-                            <div className="space-y-3 rounded-lg border border-slate-200 bg-white p-4">
+                          <div className="grid min-w-0 gap-3 xl:grid-cols-2 xl:gap-4">
+                            <div className="min-w-0 space-y-3 rounded-lg border border-slate-200 bg-white p-3 sm:p-4">
                               <h4 className="font-bold text-slate-800">Cash Advance Details</h4>
-                              <div className="grid grid-cols-2 gap-2 text-xs">
+                              <div className="grid grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] gap-x-2 gap-y-2 text-xs sm:grid-cols-2">
+                                <span className="text-slate-500">Requested by</span><strong className="break-words">{requestHistoryEntry?.actorName || 'Staff member'}</strong>
                                 <span className="text-slate-500">Recipient</span><strong>{advance.requester}</strong>
+                                <span className="text-slate-500">Expense category</span><strong>{advance.category || 'Not specified'}</strong>
                                 <span className="text-slate-500">Original amount released</span><strong>{formatPHP(advance.amount)}</strong>
                                 <span className="text-slate-500">Funding source</span><strong>Total Cash/Funds Available</strong>
                                 <span className="text-slate-500">Date requested</span><strong>{advance.requestDate}</strong>
@@ -627,7 +740,7 @@ export default function CashAdvanceManagement({
                               </div>
                             </div>
 
-                            <div className="space-y-3 rounded-lg border border-slate-200 bg-white p-4">
+                            <div className="min-w-0 space-y-3 rounded-lg border border-slate-200 bg-white p-3 sm:p-4">
                               <h4 className="font-bold text-slate-800">Transaction History</h4>
                               <ol className="space-y-2">
                                 {history.filter((entry) => entry.advanceId === advance.dbId).map((entry) => (
@@ -675,7 +788,31 @@ export default function CashAdvanceManagement({
                               {liquidation.returnReceivedBy && (
                                 <p className="text-xs">Cash return verified by <strong>{liquidation.returnReceivedBy}</strong> · <DocumentLink path={liquidation.returnProof} label="return proof" /></p>
                               )}
-                              <div className="overflow-x-auto">
+                              <div className="space-y-2 md:hidden">
+                                {liquidation.items.map((item) => (
+                                  <article key={item.id} className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs">
+                                    <div className="flex items-start justify-between gap-3">
+                                      <div className="min-w-0">
+                                        <div className="font-semibold text-slate-900">{item.description}</div>
+                                        <div className="mt-1 text-slate-500">{item.date}</div>
+                                      </div>
+                                      <div className="shrink-0 font-mono font-bold text-slate-900">{formatPHP(item.amount)}</div>
+                                    </div>
+                                    <div className="mt-2 grid grid-cols-2 gap-3 border-t border-slate-200 pt-2">
+                                      <div>
+                                        <div className="text-slate-500">Receipt</div>
+                                        <DocumentLink path={item.receipt} label="View receipt" />
+                                      </div>
+                                      <div className="min-w-0">
+                                        <div className="text-slate-500">Remarks</div>
+                                        <div className="break-words text-slate-800">{item.remarks || '—'}</div>
+                                      </div>
+                                    </div>
+                                  </article>
+                                ))}
+                                {liquidation.items.length === 0 && <p className="text-xs text-slate-500">No expense items recorded.</p>}
+                              </div>
+                              <div className="hidden overflow-x-auto md:block">
                                 <table className="w-full min-w-[650px] text-left text-xs">
                                   <thead className="bg-slate-50 text-slate-500">
                                     <tr><th className="p-2">Date</th><th className="p-2">Expense</th><th className="p-2 text-right">Amount</th><th className="p-2">Receipt</th><th className="p-2">Remarks</th></tr>

@@ -105,6 +105,7 @@ export default function App() {
   const [activeRole, setActiveRole] = useState('');
   const [activeTab, setActiveTab] = useState('dashboard');
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [toast, setToast] = useState(null);
   const [displayNameModalOpen, setDisplayNameModalOpen] = useState(false);
   const [displayNameDraft, setDisplayNameDraft] = useState('');
@@ -1017,7 +1018,7 @@ export default function App() {
   return (
     <div className="min-h-screen flex bg-slate-100 text-slate-800">
       {/* Sidebar */}
-      <aside className={`${sidebarOpen ? 'w-64' : 'w-20'} bg-[#0A361E] text-white flex flex-col transition-all duration-200 shrink-0`}>
+      <aside className={`hidden xl:flex ${sidebarOpen ? 'w-64' : 'w-20'} bg-[#0A361E] text-white flex-col transition-all duration-200 shrink-0`}>
         <div className="p-4 border-b border-emerald-900 flex items-center justify-between">
           <div className="flex items-center gap-3 overflow-hidden">
             <div className="w-10 h-10 rounded-lg bg-amber-500 text-[#0A361E] font-black flex items-center justify-center shrink-0">
@@ -1064,13 +1065,73 @@ export default function App() {
         )}
       </aside>
 
+      {mobileNavOpen && (
+        <div className="fixed inset-0 z-40 flex xl:hidden">
+          <button
+            type="button"
+            aria-label="Close navigation menu"
+            onClick={() => setMobileNavOpen(false)}
+            className="absolute inset-0 bg-slate-950/60"
+          />
+          <aside className="relative flex h-full w-[min(20rem,85vw)] flex-col bg-[#0A361E] text-white shadow-xl">
+            <div className="flex items-center justify-between border-b border-emerald-900 p-4">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-amber-500 font-black text-[#0A361E]">BSP</div>
+                <div>
+                  <div className="text-sm font-bold tracking-wide">AGUSAN COUNCIL</div>
+                  <div className="text-[11px] text-emerald-300">Jamboree Finance &amp; Reg</div>
+                </div>
+              </div>
+              <button type="button" onClick={() => setMobileNavOpen(false)} className="rounded-lg p-2 hover:bg-emerald-900" aria-label="Close menu">
+                <XCircle className="h-5 w-5" />
+              </button>
+            </div>
+            <nav className="flex-1 space-y-1 overflow-y-auto px-2 py-3">
+              {navItems.map((item) => {
+                const Icon = item.icon;
+                const active = activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveTab(item.id);
+                      setMobileNavOpen(false);
+                    }}
+                    className={`flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-medium ${
+                      active ? 'bg-emerald-700 text-white' : 'text-emerald-100/80 hover:bg-emerald-900/70 hover:text-white'
+                    }`}
+                  >
+                    <Icon className="h-4 w-4 shrink-0" />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </nav>
+            <div className="border-t border-emerald-900 p-4 text-xs text-emerald-300/80">
+              <div>Global CRV Sequence</div>
+              <div className="mt-0.5 font-mono font-semibold text-white">Next: CRV-{String(crvs.length + 1).padStart(4, '0')}</div>
+            </div>
+          </aside>
+        </div>
+      )}
+
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Bar */}
-        <header className="bg-white border-b border-slate-200 px-6 py-3 flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2.5">
-              <h1 className="font-bold text-slate-900 text-base md:text-lg">{settings.jamboreeName}</h1>
+        <header className="flex flex-col gap-3 border-b border-slate-200 bg-white px-3 py-3 sm:px-4 xl:flex-row xl:items-center xl:justify-between xl:gap-4 xl:px-6">
+          <div className="flex min-w-0 items-start gap-2">
+            <button
+              type="button"
+              onClick={() => setMobileNavOpen(true)}
+              className="mt-0.5 shrink-0 rounded-lg border border-slate-200 p-2 text-slate-700 hover:bg-slate-50 xl:hidden"
+              aria-label="Open navigation menu"
+            >
+              <Menu className="h-5 w-5" />
+            </button>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="max-w-full break-words font-bold text-slate-900 text-base md:text-lg">{settings.jamboreeName}</h1>
               <select
                 aria-label="Jamboree status"
                 value={settings.status}
@@ -1084,24 +1145,25 @@ export default function App() {
                 {['Draft', 'Active', 'Closed', 'Archived'].map((status) => <option key={status} value={status}>{status}</option>)}
               </select>
             </div>
-            <p className="text-xs text-slate-500">{settings.venue}</p>
+            <p className="mt-0.5 text-xs text-slate-500">{settings.venue}</p>
+            </div>
           </div>
 
-          <div className="flex items-center gap-3">
-            <div className="text-right">
+          <div className="flex min-w-0 items-center justify-between gap-3 sm:justify-end">
+            <div className="min-w-0 text-left sm:text-right">
               <button
                 type="button"
                 onClick={openDisplayNameModal}
-                className="text-sm font-semibold text-slate-800 hover:text-emerald-800 hover:underline"
+                className="max-w-full truncate text-left text-sm font-semibold text-slate-800 hover:text-emerald-800 hover:underline sm:text-right"
                 title="Change display name"
               >
                 {profile.full_name}
               </button>
-              <div className="text-xs text-slate-500">{activeRole} · {profile.email}</div>
+              <div className="truncate text-xs text-slate-500">{activeRole} · {profile.email}</div>
             </div>
             <button
               onClick={handleSignOut}
-              className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+              className="shrink-0 rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 sm:text-sm"
             >
               Sign out
             </button>
@@ -1109,7 +1171,7 @@ export default function App() {
         </header>
 
         {toast && (
-          <div className={`mx-6 mt-4 px-4 py-3 rounded-lg text-sm font-medium flex items-center justify-between shadow-sm ${
+          <div className={`mx-3 mt-3 flex items-start justify-between gap-3 rounded-lg px-3 py-3 text-sm font-medium shadow-sm sm:mx-4 lg:mx-6 lg:mt-4 lg:px-4 ${
             toast.type === 'error' ? 'bg-rose-50 text-rose-800 border border-rose-200' : 'bg-emerald-50 text-emerald-900 border border-emerald-200'
           }`}>
             <span>{toast.msg}</span>
@@ -1117,7 +1179,7 @@ export default function App() {
           </div>
         )}
 
-        <main className="p-6 space-y-6 flex-1 overflow-y-auto">
+        <main className="flex-1 space-y-4 overflow-y-auto p-3 sm:p-4 xl:space-y-6 xl:p-6">
           {activeTab === 'scoutSearch' && (
             <section className="space-y-5">
               <header>
