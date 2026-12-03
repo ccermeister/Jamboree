@@ -73,6 +73,35 @@ function DocumentUpload({ label, file, onChange }) {
   );
 }
 
+function formatHistorySentence(entry, fallbackActor) {
+  const actor = entry.actorName || fallbackActor || 'A staff member';
+  const details = entry.details || {};
+
+  switch (entry.event) {
+    case 'Request submitted':
+      return `Request ${details.request_no || 'for this cash advance'} was submitted by ${actor} for ${details.recipient || 'the recipient'} in the amount of ${formatPHP(details.amount)} for the purpose of "${details.purpose || 'Not specified'}".`;
+    case 'Request Approved':
+      return `The cash advance request was approved by ${actor}.${details.self_approved ? ' This is a self-approved request.' : ''}`;
+    case 'Request Rejected':
+      return `The cash advance request was rejected by ${actor}.`;
+    case 'Funds released':
+      return `${formatPHP(details.amount)} was released by ${actor}${details.crv ? ` under CRV ${details.crv}` : ''}.`;
+    case 'Liquidation submitted':
+      return `${actor} submitted the liquidation with ${formatPHP(details.expenses)} in expenses and ${formatPHP(details.cash_returned)} returned in cash.${Number(details.excess) > 0 ? ` There was an excess of ${formatPHP(details.excess)}.` : ''}${details.difference_flagged ? ' A balance difference was flagged.' : ''}`;
+    case 'Liquidation finalized':
+      return `The liquidation was finalized by ${actor} with verified expenses totaling ${formatPHP(details.verified_expenses)}.`;
+    case 'Reimbursement Paid':
+      return `A reimbursement of ${formatPHP(details.amount)} was paid by ${actor}${details.remarks ? ` with the note: "${details.remarks}"` : ''}.`;
+    case 'Cash advance migrated':
+      return `The cash advance was migrated with status "${details.status || 'unknown'}".`;
+    default:
+      if (entry.event.startsWith('Reimbursement ')) {
+        return `The reimbursement was marked "${entry.event.replace('Reimbursement ', '')}" by ${actor}${details.amount ? ` for ${formatPHP(details.amount)}` : ''}${details.remarks ? ` with the note: "${details.remarks}"` : ''}.`;
+      }
+      return `${entry.event || 'A transaction update'} was recorded by ${actor}.`;
+  }
+}
+
 export default function CashAdvanceManagement({
   advances,
   liquidations,
@@ -527,9 +556,13 @@ export default function CashAdvanceManagement({
                               <ol className="space-y-2">
                                 {history.filter((entry) => entry.advanceId === advance.dbId).map((entry) => (
                                   <li key={entry.id} className="border-l-2 border-emerald-600 pl-3 text-xs">
-                                    <div className="font-semibold">{entry.event}</div>
+                                    <div className="font-semibold leading-relaxed">
+                                      {formatHistorySentence(
+                                        entry,
+                                        entry.actorId === profile.id ? profile.full_name : ''
+                                      )}
+                                    </div>
                                     <div className="text-slate-500">{new Date(entry.createdAt).toLocaleString()} · {entry.actorName || (entry.actorId === profile.id ? profile.full_name : entry.actorId || 'System')}</div>
-                                    {Object.keys(entry.details).length > 0 && <div className="mt-0.5 text-slate-600">{JSON.stringify(entry.details)}</div>}
                                   </li>
                                 ))}
                                 {transactions.filter((entry) => entry.advanceId === advance.dbId).map((entry) => (
