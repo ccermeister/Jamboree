@@ -418,11 +418,12 @@ export async function createCashAdvance({ purpose, amount, dateNeeded, category,
   }).select().single());
 }
 
-export async function reviewCashAdvance(advanceId, decision) {
+export async function reviewCashAdvance(advanceId, decision, rejectionReason = null) {
   const client = requireSupabase();
   return unwrap(await client.rpc('review_cash_advance', {
     p_advance_id: advanceId,
     p_decision: decision,
+    p_rejection_reason: rejectionReason,
   }));
 }
 

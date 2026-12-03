@@ -83,7 +83,7 @@ function formatHistorySentence(entry, fallbackActor) {
     case 'Request Approved':
       return `The cash advance request was approved by ${actor}.${details.self_approved ? ' This is a self-approved request.' : ''}`;
     case 'Request Rejected':
-      return `The cash advance request was rejected by ${actor}.`;
+      return `The cash advance request was rejected by ${actor}${details.rejection_reason ? ` with the reason: "${details.rejection_reason}"` : ''}.`;
     case 'Funds released':
       return `${formatPHP(details.amount)} was released by ${actor}${details.crv ? ` under CRV ${details.crv}` : ''}.`;
     case 'Liquidation submitted':
@@ -140,6 +140,8 @@ export default function CashAdvanceManagement({
   const [reimbursementRequested, setReimbursementRequested] = useState(false);
   const [liquidationBusy, setLiquidationBusy] = useState(false);
   const [reviewRemarks, setReviewRemarks] = useState('');
+  const [rejectingAdvance, setRejectingAdvance] = useState(null);
+  const [rejectionReason, setRejectionReason] = useState('');
   const [busyAction, setBusyAction] = useState('');
   const canManageCashAdvances = ['Finance Admin', 'System Administrator'].includes(activeRole);
   const canSelfApprove = activeRole === 'System Administrator';
@@ -192,12 +194,19 @@ export default function CashAdvanceManagement({
     }
   };
 
-  const handleReview = async (advance, decision) => {
+  const handleReview = async (advance, decision, reason = '') => {
     if (isLocked) return notify('Jamboree is Archived. Transactions are locked.', 'error');
+    if (decision === 'Rejected' && !reason.trim()) {
+      return notify('Enter a reason before rejecting this cash advance.', 'error');
+    }
     setBusyAction(`${advance.dbId}:${decision}`);
     try {
-      await reviewCashAdvance(advance.dbId, decision);
+      await reviewCashAdvance(advance.dbId, decision, decision === 'Rejected' ? reason.trim() : null);
       await onRefresh();
+      if (decision === 'Rejected') {
+        setRejectingAdvance(null);
+        setRejectionReason('');
+      }
       notify(`Cash advance ${advance.id} ${decision.toLowerCase()}.`);
     } catch (error) {
       console.error('Unable to review cash advance:', error);
@@ -205,6 +214,16 @@ export default function CashAdvanceManagement({
     } finally {
       setBusyAction('');
     }
+  };
+
+  const startReject = (advance) => {
+    setRejectingAdvance(advance);
+    setRejectionReason('');
+  };
+
+  const handleRejectSubmit = (event) => {
+    event.preventDefault();
+    if (rejectingAdvance) handleReview(rejectingAdvance, 'Rejected', rejectionReason);
   };
 
   const handleRelease = async (event, advance) => {
@@ -740,7 +759,7 @@ export default function CashAdvanceManagement({
                             (advance.requesterId !== profile.id || canSelfApprove) && (
                             <>
                               <button type="button" disabled={Boolean(busyAction)} onClick={() => handleReview(advance, 'Approved')} className="rounded bg-emerald-700 px-2.5 py-1 text-xs font-semibold text-white disabled:opacity-50">Approve</button>
-                              <button type="button" disabled={Boolean(busyAction)} onClick={() => handleReview(advance, 'Rejected')} className="rounded bg-rose-600 px-2.5 py-1 text-xs font-semibold text-white disabled:opacity-50">Reject</button>
+                              <button type="button" disabled={Boolean(busyAction)} onClick={() => startReject(advance)} className="rounded bg-rose-600 px-2.5 py-1 text-xs font-semibold text-white disabled:opacity-50">Reject</button>
                             </>
                           )}
                           {canManageCashAdvances && !isLocked && advance.status === 'Approved' && (
@@ -785,8 +804,8 @@ export default function CashAdvanceManagement({
                                       <button type="button" disabled={Boolean(busyAction)} onClick={() => handleReview(advance, 'Approved')} className="min-h-10 flex-1 rounded-lg bg-emerald-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50 sm:flex-none">
                                         {busyAction === `${advance.dbId}:Approved` ? 'Approving…' : 'Approve Request'}
                                       </button>
-                                      <button type="button" disabled={Boolean(busyAction)} onClick={() => handleReview(advance, 'Rejected')} className="min-h-10 flex-1 rounded-lg border border-rose-300 bg-white px-3 py-2 text-sm font-semibold text-rose-700 disabled:opacity-50 sm:flex-none">
-                                        {busyAction === `${advance.dbId}:Rejected` ? 'Rejecting…' : 'Reject'}
+                                      <button type="button" disabled={Boolean(busyAction)} onClick={() => startReject(advance)} className="min-h-10 flex-1 rounded-lg border border-rose-300 bg-white px-3 py-2 text-sm font-semibold text-rose-700 disabled:opacity-50 sm:flex-none">
+                                        Reject
                                       </button>
                                     </>
                                   )}
@@ -947,6 +966,50 @@ export default function CashAdvanceManagement({
           </table>
         </div>
       </section>
+
+      {rejectingAdvance && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/60 p-4">
+          <form
+            onSubmit={handleRejectSubmit}
+            className="w-full max-w-lg space-y-4 rounded-xl bg-white p-5 shadow-xl"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="cash-advance-rejection-title"
+          >
+            <div>
+              <h3 id="cash-advance-rejection-title" className="font-bold text-slate-900">Reject Cash Advance · {rejectingAdvance.id}</h3>
+              <p className="mt-1 text-sm text-slate-600">Provide a reason for rejecting this request. It will be recorded in the request history.</p>
+            </div>
+            <label className="block text-xs font-semibold text-slate-600">
+              Reason for rejection
+              <textarea
+                autoFocus
+                value={rejectionReason}
+                onChange={(event) => setRejectionReason(event.target.value)}
+                className="mt-1 min-h-24 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal"
+                required
+              />
+            </label>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setRejectingAdvance(null)}
+                disabled={Boolean(busyAction)}
+                className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={Boolean(busyAction) || !rejectionReason.trim()}
+                className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+              >
+                {busyAction === `${rejectingAdvance.dbId}:Rejected` ? 'Rejecting…' : 'Reject Request'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {liquidationAdvanceId && selectedAdvance && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4" role="presentation">

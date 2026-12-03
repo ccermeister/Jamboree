@@ -3,7 +3,7 @@ import {
   LayoutDashboard, Users, Receipt, HeartHandshake, Award,
   Banknote, FileCheck2, Landmark, FileBarChart2, Settings, ShieldAlert,
   Search, Plus, Printer, CheckCircle2, XCircle, AlertTriangle, Bell,
-  Upload, Download, Menu, ChevronRight, Lock, Unlock, RefreshCw, Eye, FileText
+  Upload, Download, Menu, ChevronLeft, ChevronRight, Lock, Unlock, RefreshCw, Eye, FileText
 } from 'lucide-react';
 import {
   PieChart, Pie, Cell, ResponsiveContainer, Tooltip
@@ -51,6 +51,7 @@ const INITIAL_GROUPS = [];
 const INITIAL_PARTICIPANTS = [];
 
 const INITIAL_CRVS = [];
+const CRVS_PER_PAGE = 5;
 
 const INITIAL_DONATIONS = [];
 
@@ -122,6 +123,7 @@ export default function App() {
   const [participantHistory, setParticipantHistory] = useState([]);
   const [nextGroupNumber, setNextGroupNumber] = useState(1);
   const [crvs, setCrvs] = useState(INITIAL_CRVS);
+  const [crvPage, setCrvPage] = useState(0);
   const [donations, setDonations] = useState(INITIAL_DONATIONS);
   const [tokens, setTokens] = useState(INITIAL_TOKENS);
   const [editingTokenId, setEditingTokenId] = useState(null);
@@ -936,6 +938,12 @@ export default function App() {
       : [];
   const registrationBreakdownTotal = registrationBreakdownRows.reduce((total, row) => total + row.value, 0);
   const chartColors = ['#115E34', '#0F766E', '#D97706', '#2563EB', '#7C3AED', '#DB2777', '#64748B'];
+  const crvPageCount = Math.max(1, Math.ceil(crvs.length / CRVS_PER_PAGE));
+  const currentCrvPage = Math.min(crvPage, crvPageCount - 1);
+  const visibleCrvs = crvs.slice(
+    currentCrvPage * CRVS_PER_PAGE,
+    (currentCrvPage + 1) * CRVS_PER_PAGE,
+  );
 
   if (!isSupabaseConfigured) {
     return (
@@ -1483,7 +1491,7 @@ export default function App() {
                 <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
                   <h2 className="font-bold text-slate-800 mb-3">Recent CRV Issuances</h2>
                   <div className="space-y-3">
-                    {crvs.slice(0, 5).map((c) => {
+                    {visibleCrvs.map((c) => {
                       const isCashAdvance = c.type === 'Cash Advance Release';
                       const advance = isCashAdvance
                         ? advances.find((item) => item.crvNo === c.crvNo)
@@ -1510,6 +1518,36 @@ export default function App() {
                       );
                     })}
                   </div>
+                  {crvs.length > 0 && (
+                    <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-3 text-xs text-slate-500">
+                      <span>
+                        Showing {currentCrvPage * CRVS_PER_PAGE + 1}-{Math.min((currentCrvPage + 1) * CRVS_PER_PAGE, crvs.length)} of {crvs.length}
+                      </span>
+                      {crvPageCount > 1 && (
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setCrvPage(currentCrvPage - 1)}
+                            disabled={currentCrvPage === 0}
+                            aria-label="Previous CRV page"
+                            className="rounded p-1 text-slate-600 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
+                          >
+                            <ChevronLeft className="h-4 w-4" />
+                          </button>
+                          <span>Page {currentCrvPage + 1} of {crvPageCount}</span>
+                          <button
+                            type="button"
+                            onClick={() => setCrvPage(currentCrvPage + 1)}
+                            disabled={currentCrvPage === crvPageCount - 1}
+                            aria-label="Next CRV page"
+                            className="rounded p-1 text-slate-600 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
+                          >
+                            <ChevronRight className="h-4 w-4" />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
