@@ -36,6 +36,7 @@ export async function loadJamboreeData(profile) {
     auditLogsResult,
     palaroRatesResult,
     palaroRegistrationsResult,
+    palaroRegistrationGroupsResult,
   ] = await Promise.all([
     client.from('jamboree_settings').select('*').eq('id', 1).single(),
     client.from('fee_rates').select('category, amount'),
@@ -57,6 +58,7 @@ export async function loadJamboreeData(profile) {
     client.from('audit_logs').select('*').order('created_at', { ascending: false }).limit(200),
     client.from('palaro_fee_rates').select('category, amount').order('category'),
     client.from('palaro_registrations').select('*').order('created_at', { ascending: false }),
+    client.from('palaro_registration_groups').select('*').order('created_at', { ascending: false }),
   ]);
 
   const settings = unwrap(settingsResult);
@@ -79,6 +81,38 @@ export async function loadJamboreeData(profile) {
   const auditLogsRows = unwrap(auditLogsResult);
   const palaroRatesRows = unwrap(palaroRatesResult);
   const palaroRegistrationsRows = unwrap(palaroRegistrationsResult);
+  const palaroRegistrationGroupsRows = unwrap(palaroRegistrationGroupsResult);
+  const palaroRegistrations = palaroRegistrationsRows.map((registration) => ({
+    id: registration.participant_code || registration.id,
+    dbId: registration.id,
+    groupId: registration.group_id,
+    participantCode: registration.participant_code || registration.id,
+    fullName: registration.full_name,
+    division: registration.division || '',
+    district: registration.district || '',
+    age: registration.age,
+    sex: registration.sex,
+    category: registration.category,
+    school: registration.school || '',
+    fee: Number(registration.fee_snapshot),
+    paymentMethod: registration.payment_method,
+    paymentReference: registration.payment_reference || '',
+    registrationDate: registration.registration_date,
+  }));
+  const palaroRegistrationGroups = palaroRegistrationGroupsRows.map((group) => {
+    const groupParticipants = palaroRegistrations.filter((participant) => participant.groupId === group.id);
+    return {
+      id: group.id,
+      refNo: group.group_ref_no,
+      division: group.division,
+      district: group.district,
+      paymentMethod: group.payment_method,
+      paymentReference: group.payment_reference || '',
+      registrationDate: group.registration_date,
+      participants: groupParticipants,
+      totalCollected: groupParticipants.reduce((sum, participant) => sum + participant.fee, 0),
+    };
+  });
 
   const activePaymentsRows = paymentsRows.filter((payment) => !payment.voided_at);
   const paymentTotals = activePaymentsRows.reduce((totals, payment) => {
@@ -118,20 +152,8 @@ export async function loadJamboreeData(profile) {
     rates: Object.fromEntries(ratesRows.map((rate) => [rate.category, Number(rate.amount)])),
     registrationCollections: activePaymentsRows.reduce((sum, payment) => sum + Number(payment.amount), 0),
     palaroRates: Object.fromEntries(palaroRatesRows.map((rate) => [rate.category, Number(rate.amount)])),
-    palaroRegistrations: palaroRegistrationsRows.map((registration) => ({
-      id: registration.id,
-      fullName: registration.full_name,
-      division: registration.division || '',
-      district: registration.district || '',
-      age: registration.age,
-      sex: registration.sex,
-      category: registration.category,
-      school: registration.school || '',
-      fee: Number(registration.fee_snapshot),
-      paymentMethod: registration.payment_method,
-      paymentReference: registration.payment_reference || '',
-      registrationDate: registration.registration_date,
-    })),
+    palaroRegistrationGroups,
+    palaroRegistrations,
     palaroCollections: palaroRegistrationsRows.reduce((sum, registration) => sum + Number(registration.fee_snapshot), 0),
     registrationPayments: [
       ...activePaymentsRows.map((payment) => ({

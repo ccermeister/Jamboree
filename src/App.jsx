@@ -130,6 +130,7 @@ export default function App() {
   const [registrationPayments, setRegistrationPayments] = useState([]);
   const [palaroRates, setPalaroRates] = useState(INITIAL_PALARO_RATES);
   const [palaroRegistrations, setPalaroRegistrations] = useState([]);
+  const [palaroRegistrationGroups, setPalaroRegistrationGroups] = useState([]);
   const [palaroCollections, setPalaroCollections] = useState(0);
   const [palaroRegistrationBusy, setPalaroRegistrationBusy] = useState(false);
   const [palaroRatesBusy, setPalaroRatesBusy] = useState(false);
@@ -197,6 +198,7 @@ export default function App() {
     setRegistrationPayments(data.registrationPayments);
     setPalaroRates({ ...INITIAL_PALARO_RATES, ...data.palaroRates });
     setPalaroRegistrations(data.palaroRegistrations);
+    setPalaroRegistrationGroups(data.palaroRegistrationGroups);
     setPalaroCollections(data.palaroCollections);
     setExternalFunds(data.externalFunds);
     setParticipantHistory(data.participantHistory);
@@ -764,7 +766,7 @@ export default function App() {
 
     setPalaroRegistrationBusy(true);
     try {
-      await registerPalaroParticipants(registration);
+      const createdRegistration = await registerPalaroParticipants(registration);
       onSuccess();
       try {
         await refreshWorkspace();
@@ -772,7 +774,7 @@ export default function App() {
         console.error('Palaro registration was saved, but workspace refresh failed:', error);
         return notify(`Palaro registration was saved, but the workspace could not refresh: ${error.message}`, 'error');
       }
-      notify(`${registration.participants.length} participant${registration.participants.length === 1 ? '' : 's'} registered for the Kid and Kab Scouts Palaro.`);
+      notify(`${createdRegistration.registration_ref_no}: ${registration.participants.length} participant${registration.participants.length === 1 ? '' : 's'} registered for the Kid and Kab Scouts Palaro.`);
     } catch (error) {
       console.error('Unable to register Palaro participant:', error);
       notify(`Palaro registration was not saved: ${error.message}`, 'error');
@@ -2048,6 +2050,7 @@ export default function App() {
           {activeTab === 'palaro' && (
             <PalaroRegistration
               registrations={palaroRegistrations}
+              groups={palaroRegistrationGroups}
               rates={palaroRates}
               activeRole={activeRole}
               isLocked={isLocked}
