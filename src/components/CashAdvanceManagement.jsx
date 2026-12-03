@@ -344,6 +344,22 @@ export default function CashAdvanceManagement({
     }
   };
 
+  const printCashAdvances = (target) => {
+    const bodyClass = target === 'all' ? 'printing-cash-advances' : 'printing-cash-advance-modal';
+    const cleanup = () => document.body.classList.remove(bodyClass);
+    document.body.classList.add(bodyClass);
+    window.addEventListener('afterprint', cleanup, { once: true });
+
+    try {
+      window.print();
+    } catch (error) {
+      window.removeEventListener('afterprint', cleanup);
+      cleanup();
+      console.error('Unable to print cash advances:', error);
+      notify(`Unable to print cash advances: ${error.message}`, 'error');
+    }
+  };
+
   return (
     <div className="space-y-5">
       <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -512,7 +528,7 @@ export default function CashAdvanceManagement({
           </div>
           <button
             type="button"
-            onClick={() => window.print()}
+            onClick={() => printCashAdvances('all')}
             className="shrink-0 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
           >
             Print All
@@ -578,7 +594,11 @@ export default function CashAdvanceManagement({
                   <button
                     type="button"
                     onClick={() => setExpandedAdvanceId(advance.dbId)}
-                    className="min-h-11 rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700"
+                    className={`min-h-11 rounded-lg border px-3 py-2 text-sm font-semibold ${
+                      canManageCashAdvances && !isLocked && advance.status === 'Pending'
+                        ? 'border-rose-600 bg-rose-600 text-white hover:bg-rose-700'
+                        : 'border-slate-300 text-slate-700'
+                    }`}
                   >
                     {canManageCashAdvances && !isLocked && advance.status === 'Pending' ? 'Review Request & Decide' : 'View Full Details'}
                   </button>
@@ -712,7 +732,7 @@ export default function CashAdvanceManagement({
                                       </button>
                                     </>
                                   )}
-                                  <button type="button" onClick={() => window.print()} className="print:hidden rounded bg-[#115E34] px-3 py-1.5 text-sm font-semibold text-white">Print</button>
+                                  <button type="button" onClick={() => printCashAdvances('modal')} className="print:hidden rounded bg-[#115E34] px-3 py-1.5 text-sm font-semibold text-white">Print</button>
                                   <button type="button" onClick={() => setExpandedAdvanceId(null)} className="print:hidden min-h-10 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold">Close</button>
                                 </div>
                               </div>

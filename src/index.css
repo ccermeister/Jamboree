@@ -19,14 +19,14 @@
   body * {
     visibility: hidden;
   }
-  #printable-cash-advance-modal,
-  #printable-cash-advance-modal *,
-  #printable-cash-advances,
-  #printable-cash-advances * {
+  body.printing-cash-advance-modal #printable-cash-advance-modal,
+  body.printing-cash-advance-modal #printable-cash-advance-modal *,
+  body.printing-cash-advances #printable-cash-advances,
+  body.printing-cash-advances #printable-cash-advances * {
     visibility: visible;
   }
 
-  #cash-advance-modal-overlay {
+  body.printing-cash-advance-modal #cash-advance-modal-overlay {
     position: absolute !important;
     inset: 0 auto auto 0 !important;
     display: block !important;
@@ -36,7 +36,7 @@
     background: transparent !important;
   }
 
-  #printable-cash-advance-modal {
+  body.printing-cash-advance-modal #printable-cash-advance-modal {
     page: cash-advance-print;
     position: static !important;
     box-sizing: border-box;
@@ -53,97 +53,109 @@
     line-height: 1.15;
   }
 
-  #printable-cash-advance-modal .grid {
+  body.printing-cash-advance-modal #printable-cash-advance-modal .grid {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     gap: 8px !important;
   }
 
-  #printable-cash-advance-modal .rounded-lg {
+  body.printing-cash-advance-modal #printable-cash-advance-modal .rounded-lg {
     break-inside: avoid;
   }
 
-  #printable-cash-advance-modal li,
-  #printable-cash-advance-modal tr {
+  body.printing-cash-advance-modal #printable-cash-advance-modal li,
+  body.printing-cash-advance-modal #printable-cash-advance-modal tr {
     break-inside: avoid;
   }
 
-  #printable-cash-advance-modal .overflow-x-auto,
-  #printable-cash-advance-modal .overflow-y-auto {
+  body.printing-cash-advance-modal #printable-cash-advance-modal .overflow-x-auto,
+  body.printing-cash-advance-modal #printable-cash-advance-modal .overflow-y-auto {
     overflow: visible !important;
   }
 
-  #printable-cash-advance-modal table {
+  body.printing-cash-advance-modal #printable-cash-advance-modal table {
     width: 100%;
     min-width: 0 !important;
     table-layout: auto;
   }
 
-  #printable-cash-advance-modal th,
-  #printable-cash-advance-modal td {
+  body.printing-cash-advance-modal #printable-cash-advance-modal th,
+  body.printing-cash-advance-modal #printable-cash-advance-modal td {
     padding: 3px !important;
   }
 
-  #printable-cash-advances {
+  body.printing-cash-advances #root,
+  body.printing-cash-advances #root *:has(#printable-cash-advances) {
+    display: contents !important;
+    position: static !important;
+    width: auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+  }
+
+  body.printing-cash-advances #root *:not(:has(#printable-cash-advances)):not(#printable-cash-advances):not(#printable-cash-advances *) {
+    display: none !important;
+  }
+
+  body.printing-cash-advances #printable-cash-advances {
     display: block !important;
-    position: fixed;
-    left: 0;
-    top: 0;
-    width: 100%;
+    position: static !important;
+    width: 100% !important;
     background: white;
   }
 
-  #printable-cash-advances .print-header {
+  body.printing-cash-advances #printable-cash-advances .print-header {
     border-bottom: 2px solid #0f172a;
     margin-bottom: 16px;
   }
 
-  #printable-cash-advances .print-header h1 {
+  body.printing-cash-advances #printable-cash-advances .print-header h1 {
     margin: 0;
     font-size: 18pt;
   }
 
-  #printable-cash-advances .print-header p {
+  body.printing-cash-advances #printable-cash-advances .print-header p {
     font-size: 9pt;
   }
 
-  #printable-cash-advances .print-advance {
+  body.printing-cash-advances #printable-cash-advances .print-advance {
     break-after: page;
     break-inside: avoid;
   }
 
-  #printable-cash-advances .print-advance:last-child {
+  body.printing-cash-advances #printable-cash-advances .print-advance:last-child {
     break-after: auto;
   }
 
-  #printable-cash-advances h2,
-  #printable-cash-advances h3 {
+  body.printing-cash-advances #printable-cash-advances h2,
+  body.printing-cash-advances #printable-cash-advances h3 {
     margin: 12px 0 6px;
   }
 
-  #printable-cash-advances table {
+  body.printing-cash-advances #printable-cash-advances table {
     width: 100%;
     border-collapse: collapse;
     font-size: 9pt;
   }
 
-  #printable-cash-advances th,
-  #printable-cash-advances td {
+  body.printing-cash-advances #printable-cash-advances th,
+  body.printing-cash-advances #printable-cash-advances td {
     border: 1px solid #cbd5e1;
     padding: 5px;
     text-align: left;
   }
 
-  #printable-cash-advances th {
+  body.printing-cash-advances #printable-cash-advances th {
     background: #f1f5f9;
   }
 
-  #printable-cash-advances .print-history p,
-  #printable-cash-advances .print-liquidation p {
+  body.printing-cash-advances #printable-cash-advances .print-history p,
+  body.printing-cash-advances #printable-cash-advances .print-liquidation p {
     margin: 4px 0;
     font-size: 9pt;
   }
 
-  #printable-cash-advances .print-history span {
+  body.printing-cash-advances #printable-cash-advances .print-history span {
     color: #64748b;
   }
 
