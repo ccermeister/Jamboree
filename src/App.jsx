@@ -2,7 +2,7 @@ import React, { useState, useMemo, useRef, useEffect } from 'react';
 import {
   LayoutDashboard, Users, Receipt, HeartHandshake, Award,
   Banknote, FileCheck2, Landmark, FileBarChart2, Settings, ShieldAlert,
-  Search, Plus, Printer, CheckCircle2, XCircle, AlertTriangle,
+  Search, Plus, Printer, CheckCircle2, XCircle, AlertTriangle, Bell,
   Upload, Download, Menu, ChevronRight, Lock, Unlock, RefreshCw, Eye, FileText
 } from 'lucide-react';
 import {
@@ -420,6 +420,10 @@ export default function App() {
       verifiedCashAdvanceExpenses,
     };
   }, [participants, registrationCollections, donations, externalFunds, accounts, advances, cashAdvanceTransactions]);
+
+  const pendingAdvanceApprovals = !isLocked && ['Finance Admin', 'System Administrator'].includes(activeRole)
+    ? advances.filter((advance) => advance.status === 'Pending').length
+    : 0;
 
   // Register a contingent and its roster together.
   const handleRegisterContingent = (event) => {
@@ -1150,6 +1154,29 @@ export default function App() {
           </div>
 
           <div className="flex min-w-0 items-center justify-between gap-3 sm:justify-end">
+            {['Finance Admin', 'System Administrator'].includes(activeRole) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('advances');
+                  setMobileNavOpen(false);
+                }}
+                aria-label={pendingAdvanceApprovals
+                  ? `${pendingAdvanceApprovals} cash advance requests need approval`
+                  : 'No pending cash advance approvals'}
+                title={pendingAdvanceApprovals
+                  ? `${pendingAdvanceApprovals} cash advance requests need approval`
+                  : 'Cash advance approvals'}
+                className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50"
+              >
+                <Bell className="h-5 w-5" aria-hidden="true" />
+                {pendingAdvanceApprovals > 0 && (
+                  <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold leading-none text-white">
+                    {pendingAdvanceApprovals > 99 ? '99+' : pendingAdvanceApprovals}
+                  </span>
+                )}
+              </button>
+            )}
             <div className="min-w-0 text-left sm:text-right">
               <button
                 type="button"
