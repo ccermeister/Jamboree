@@ -25,6 +25,7 @@ export default function PalaroRegistration({
   const [roster, setRoster] = useState([
     { rowId: 1, fullName: '', age: '', sex: 'Male', category: PALARO_CATEGORIES[0], school: '' },
   ]);
+  const [location, setLocation] = useState({ division: '', district: '' });
   const [payment, setPayment] = useState({
     paymentMethod: 'Cash',
     paymentReference: '',
@@ -196,6 +197,10 @@ export default function PalaroRegistration({
   const handleSubmit = (event) => {
     event.preventDefault();
     if (!canRegister || isLocked || registrationBusy || roster.length === 0) return;
+    if (!location.division.trim() || !location.district.trim()) {
+      setImportNotice('Division and district are required for the Palaro roster.');
+      return;
+    }
     if (roster.some((participant) =>
       !participant.fullName.trim() || String(participant.age).trim() === '' ||
       !Number.isInteger(Number(participant.age)) || Number(participant.age) < 0 || Number(participant.age) > 120
@@ -204,6 +209,8 @@ export default function PalaroRegistration({
       return;
     }
     onRegister({
+      division: location.division.trim(),
+      district: location.district.trim(),
       participants: roster.map((participant) => ({
         ...participant,
         fullName: participant.fullName.trim(),
@@ -214,6 +221,7 @@ export default function PalaroRegistration({
       paymentReference: payment.paymentReference.trim(),
     }, () => {
       setRoster([{ rowId: 1, fullName: '', age: '', sex: 'Male', category: PALARO_CATEGORIES[0], school: '' }]);
+      setLocation({ division: '', district: '' });
       setPayment((current) => ({ ...current, paymentReference: '' }));
       setImportNotice('');
     });
@@ -303,6 +311,27 @@ export default function PalaroRegistration({
         </div>
         {canRegister ? (
           <>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="text-xs font-semibold text-slate-600">
+                Division
+                <input
+                  required
+                  value={location.division}
+                  onChange={(event) => setLocation((current) => ({ ...current, division: event.target.value }))}
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal"
+                />
+              </label>
+              <label className="text-xs font-semibold text-slate-600">
+                District
+                <input
+                  required
+                  value={location.district}
+                  onChange={(event) => setLocation((current) => ({ ...current, district: event.target.value }))}
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal"
+                />
+              </label>
+            </div>
+            <p className="text-xs text-slate-500">The division and district are applied to every participant in this roster.</p>
             <div className="flex flex-wrap items-center gap-2 border-y border-slate-100 py-4">
               <input
                 ref={rosterFileInput}
@@ -479,6 +508,8 @@ export default function PalaroRegistration({
             <thead className="bg-slate-50 text-xs uppercase text-slate-500">
               <tr>
                 <th className="px-4 py-3">Participant</th>
+                <th className="px-4 py-3">Division</th>
+                <th className="px-4 py-3">District</th>
                 <th className="px-4 py-3">School / Unit</th>
                 <th className="px-4 py-3">Category</th>
                 <th className="px-4 py-3 text-right">Age</th>
@@ -493,6 +524,8 @@ export default function PalaroRegistration({
               {registrations.map((registration) => (
                 <tr key={registration.id}>
                   <td className="px-4 py-3 font-medium text-slate-900">{registration.fullName}</td>
+                  <td className="px-4 py-3">{registration.division || '—'}</td>
+                  <td className="px-4 py-3">{registration.district || '—'}</td>
                   <td className="px-4 py-3">{registration.school || '—'}</td>
                   <td className="px-4 py-3">{registration.category}</td>
                   <td className="px-4 py-3 text-right">{registration.age}</td>
@@ -504,7 +537,7 @@ export default function PalaroRegistration({
                 </tr>
               ))}
               {registrations.length === 0 && (
-                <tr><td colSpan="9" className="px-4 py-8 text-center text-slate-500">No Palaro participants registered yet.</td></tr>
+                <tr><td colSpan="11" className="px-4 py-8 text-center text-slate-500">No Palaro participants registered yet.</td></tr>
               )}
             </tbody>
           </table>
