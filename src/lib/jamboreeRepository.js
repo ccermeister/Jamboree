@@ -80,6 +80,11 @@ export async function loadJamboreeData(profile) {
     return totals;
   }, new Map());
   const profileNames = new Map([[profile.id, profile.full_name]]);
+  const cashAdvanceReleaseNames = new Map(
+    advancesRows
+      .filter((advance) => advance.crv_serial && advance.released_by_name)
+      .map((advance) => [advance.crv_serial, advance.released_by_name]),
+  );
   const activeGroupsRows = groupsRows.filter((group) => !group.archived_at);
   const groupMap = new Map(activeGroupsRows.map((group) => [group.id, group]));
   const nextGroupNumber = groupsRows.reduce((highest, group) => {
@@ -154,7 +159,9 @@ export async function loadJamboreeData(profile) {
       method: voucher.payment_method,
       refNo: voucher.reference_number || '-',
       description: voucher.description,
-      issuedBy: voucher.issued_by === profile.id ? profile.full_name : 'Authorized Staff',
+      issuedBy: voucher.issued_by === profile.id
+        ? profile.full_name
+        : cashAdvanceReleaseNames.get(voucher.crv_serial) || 'Authorized Staff',
       status: voucher.is_voided ? 'Voided' : 'Active',
     })),
     donations: donationsRows.map((donation) => ({
