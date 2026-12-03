@@ -141,9 +141,8 @@ export default function CashAdvanceManagement({
   const [liquidationBusy, setLiquidationBusy] = useState(false);
   const [reviewRemarks, setReviewRemarks] = useState('');
   const [busyAction, setBusyAction] = useState('');
-  const canManageCashAdvances = activeRole === 'Finance Admin' ||
-    (activeRole === 'System Administrator' && profile.can_self_approve_cash_advances);
-  const canSelfApprove = activeRole === 'System Administrator' && profile.can_self_approve_cash_advances;
+  const canManageCashAdvances = ['Finance Admin', 'System Administrator'].includes(activeRole);
+  const canSelfApprove = activeRole === 'System Administrator';
 
   const amountTotals = useMemo(() => expenseItems.reduce((totals, item) => {
     const amount = Number(item.amount);
