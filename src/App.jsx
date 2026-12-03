@@ -43,7 +43,7 @@ const INITIAL_RATES = {
   'Rover Scouts': 500,
   'Unit Leader': 500,
 };
-const REGISTRATION_TEMPLATE_HEADERS = ['Full Name', 'Age', 'Gender', 'Section'];
+const REGISTRATION_TEMPLATE_HEADERS = ['Full Name', 'Age', 'Gender', 'Section', 'School or Unit'];
 const REGISTRATION_SECTIONS = Object.keys(INITIAL_RATES);
 
 const INITIAL_GROUPS = [];
@@ -155,7 +155,7 @@ export default function App() {
     district: '',
     school: '',
     bankReference: '',
-    roster: [{ rowId: 1, fullName: '', age: '', sex: 'Male', category: 'Boy Scouts' }],
+    roster: [{ rowId: 1, fullName: '', age: '', sex: 'Male', category: 'Boy Scouts', school: '' }],
   });
   const [registrationConfirmation, setRegistrationConfirmation] = useState(null);
   const [registrationBusy, setRegistrationBusy] = useState(false);
@@ -465,11 +465,11 @@ export default function App() {
       fullName: member.fullName.trim(),
       sex: member.sex,
       age: Number(member.age),
+      school: member.school?.trim() || group.school,
       dob: null,
       category: member.category,
       division: group.division,
       district: group.district,
-      school: group.school,
       regDate,
       feeSnapshot: rates[member.category] ?? 500,
       paidAmount: 0,
@@ -514,7 +514,7 @@ export default function App() {
         district: '',
         school: '',
         bankReference: '',
-        roster: [{ rowId: 1, fullName: '', age: '', sex: 'Male', category: 'Boy Scouts' }],
+        roster: [{ rowId: 1, fullName: '', age: '', sex: 'Male', category: 'Boy Scouts', school: '' }],
       });
       setImportNotice('');
       const totalPaid = Number(createdGroup.total_paid);
@@ -650,7 +650,9 @@ export default function App() {
       const normalizeHeader = (value) => String(value).trim().toLowerCase().replace(/\s+/g, ' ');
       const headers = rows[0].map(normalizeHeader);
       const columnIndexes = REGISTRATION_TEMPLATE_HEADERS.map((header) => headers.indexOf(normalizeHeader(header)));
-      const missingHeaders = REGISTRATION_TEMPLATE_HEADERS.filter((_, index) => columnIndexes[index] === -1);
+      const missingHeaders = REGISTRATION_TEMPLATE_HEADERS
+        .slice(0, 4)
+        .filter((_, index) => columnIndexes[index] === -1);
       if (missingHeaders.length > 0) {
         setImportNotice(`Missing required column${missingHeaders.length > 1 ? 's' : ''}: ${missingHeaders.join(', ')}. Use the downloadable template.`);
         return;
@@ -660,12 +662,13 @@ export default function App() {
       const importedRoster = [];
       const rowErrors = [];
       rows.slice(1).forEach((row, index) => {
-        const [fullNameValue, ageValue, genderValue, sectionValue] = columnIndexes.map((columnIndex) => row[columnIndex]);
+        const [fullNameValue, ageValue, genderValue, sectionValue, schoolValue] = columnIndexes.map((columnIndex) => row[columnIndex]);
         const fullName = String(fullNameValue ?? '').trim();
         const ageText = String(ageValue ?? '').trim();
         const age = Number(ageText);
         const gender = String(genderValue ?? '').trim().toLowerCase();
         const section = sectionsByName.get(String(sectionValue ?? '').trim().toLowerCase());
+        const school = String(schoolValue ?? '').trim();
         const rowNumber = index + 2;
         const errors = [];
 
@@ -685,6 +688,7 @@ export default function App() {
           age: String(age),
           sex: gender === 'male' ? 'Male' : 'Female',
           category: section,
+          school,
         });
       });
 
@@ -888,23 +892,20 @@ export default function App() {
     const districtName = group.district.trim() || 'Unspecified District';
     const name = `${districtName} (${divisionName})`;
     const district = districts.find((item) => item.name === name);
-    const count = participants.filter((participant) => participant.groupId === group.id).length;
-    const schoolName = group.school.trim() || 'Unspecified School';
-    const schoolKey = schoolName.toLocaleLowerCase();
-    if (district) {
-      district.value += count;
-      const school = district.schools.find((item) => item.key === schoolKey);
-      if (school) school.value += count;
-      else if (count > 0) district.schools.push({ key: schoolKey, name: schoolName, value: count });
-    } else {
-      districts.push({
-        name,
-        value: count,
-        division: divisionName,
-        district: districtName,
-        schools: count > 0 ? [{ key: schoolKey, name: schoolName, value: count }] : [],
-      });
+    const groupParticipants = participants.filter((participant) => participant.groupId === group.id);
+    let districtRow = district;
+    if (!districtRow) {
+      districtRow = { name, value: 0, division: divisionName, district: districtName, schools: [] };
+      districts.push(districtRow);
     }
+    groupParticipants.forEach((participant) => {
+      districtRow.value += 1;
+      const schoolName = participant.school?.trim() || group.school.trim() || 'Unspecified School';
+      const schoolKey = schoolName.toLocaleLowerCase();
+      const school = districtRow.schools.find((item) => item.key === schoolKey);
+      if (school) school.value += 1;
+      else districtRow.schools.push({ key: schoolKey, name: schoolName, value: 1 });
+    });
     return districts;
   }, []).filter((district) => district.value > 0);
   const registrationBreakdownRows = selectedRegistrationBreakdown?.type === 'division'
@@ -927,12 +928,13 @@ export default function App() {
           divisionName.toLocaleLowerCase() !== selectedRegistrationBreakdown.item.division.toLocaleLowerCase() ||
           districtName.toLocaleLowerCase() !== selectedRegistrationBreakdown.item.district.toLocaleLowerCase()
         ) return schools;
-        const schoolName = group.school.trim() || 'Unspecified School';
-        const key = schoolName.toLocaleLowerCase();
-        const count = participants.filter((participant) => participant.groupId === group.id).length;
-        const school = schools.find((item) => item.key === key);
-        if (school) school.value += count;
-        else schools.push({ key, name: schoolName, value: count });
+        participants.filter((participant) => participant.groupId === group.id).forEach((participant) => {
+          const schoolName = participant.school?.trim() || group.school.trim() || 'Unspecified School';
+          const key = schoolName.toLocaleLowerCase();
+          const school = schools.find((item) => item.key === key);
+          if (school) school.value += 1;
+          else schools.push({ key, name: schoolName, value: 1 });
+        });
         return schools;
       }, []).filter((school) => school.value > 0)
       : [];
@@ -1615,7 +1617,7 @@ export default function App() {
                   >
                     <Upload className="w-4 h-4" /> Upload Excel / CSV
                   </button>
-                  <span className="text-xs text-slate-500">Required columns: Full Name, Age, Gender, Section</span>
+                  <span className="text-xs text-slate-500">Required columns: Full Name, Age, Gender, Section. School or Unit is optional per participant.</span>
                   <div className="ml-auto flex gap-2">
                     <button
                       type="button"
@@ -1659,6 +1661,7 @@ export default function App() {
                           age: '',
                           sex: 'Male',
                           category: 'Boy Scouts',
+                          school: '',
                         }],
                       }))}
                       className="text-sm font-semibold text-emerald-800 hover:text-emerald-950 flex items-center gap-1"
@@ -1678,7 +1681,7 @@ export default function App() {
                           ...form,
                           roster: form.roster.map((row) => row.rowId === member.rowId ? { ...row, fullName: e.target.value } : row),
                         }))}
-                        className="md:col-span-4 border border-slate-300 rounded-lg px-3 py-2 text-sm"
+                        className="md:col-span-3 border border-slate-300 rounded-lg px-3 py-2 text-sm"
                         required
                       />
                       <select
@@ -1688,7 +1691,7 @@ export default function App() {
                           ...form,
                           roster: form.roster.map((row) => row.rowId === member.rowId ? { ...row, category: e.target.value } : row),
                         }))}
-                        className="md:col-span-3 border border-slate-300 rounded-lg px-3 py-2 text-sm"
+                        className="md:col-span-2 border border-slate-300 rounded-lg px-3 py-2 text-sm"
                       >
                         {Object.keys(rates).map((category) => (
                           <option key={category} value={category}>{category}</option>
@@ -1708,6 +1711,17 @@ export default function App() {
                         }))}
                         className="md:col-span-1 border border-slate-300 rounded-lg px-3 py-2 text-sm"
                         required
+                      />
+                      <input
+                        type="text"
+                        placeholder="School or Unit (optional)"
+                        aria-label={`Participant ${index + 1} school or unit`}
+                        value={member.school || ''}
+                        onChange={(e) => setRegForm((form) => ({
+                          ...form,
+                          roster: form.roster.map((row) => row.rowId === member.rowId ? { ...row, school: e.target.value } : row),
+                        }))}
+                        className="md:col-span-3 border border-slate-300 rounded-lg px-3 py-2 text-sm"
                       />
                       <select
                         aria-label={`Participant ${index + 1} gender`}
@@ -2360,6 +2374,7 @@ export default function App() {
                     <tr>
                       <th className="px-3 py-2">Participant ID</th>
                       <th className="px-3 py-2">Full Name</th>
+                      <th className="px-3 py-2">School / Unit</th>
                       <th className="px-3 py-2">Section</th>
                       <th className="px-3 py-2 text-right">Age</th>
                       <th className="px-3 py-2">Gender</th>
@@ -2373,6 +2388,7 @@ export default function App() {
                       <tr key={participant.id}>
                         <td className="px-3 py-2 font-mono text-xs">{participant.id}</td>
                         <td className="px-3 py-2 font-medium">{participant.fullName}</td>
+                        <td className="px-3 py-2">{participant.school || viewingGroup.school || '—'}</td>
                         <td className="px-3 py-2">{participant.category}</td>
                         <td className="px-3 py-2 text-right">{participant.age ?? '—'}</td>
                         <td className="px-3 py-2">{participant.sex || '—'}</td>
@@ -2382,7 +2398,7 @@ export default function App() {
                       </tr>
                     ))}
                     {viewingGroupParticipants.length === 0 && (
-                      <tr><td colSpan="8" className="px-3 py-6 text-center text-slate-500">No participants in this contingent.</td></tr>
+                      <tr><td colSpan="9" className="px-3 py-6 text-center text-slate-500">No participants in this contingent.</td></tr>
                     )}
                   </tbody>
                 </table>

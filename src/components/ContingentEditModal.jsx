@@ -36,6 +36,7 @@ export default function ContingentEditModal({ group, participants, rates, busy, 
         age: '',
         sex: 'Male',
         category: rates['Boy Scouts'] !== undefined ? 'Boy Scouts' : Object.keys(rates)[0] || 'Boy Scouts',
+        school: form.school,
         feeSnapshot: 0,
         paidAmount: 0,
       }],
@@ -116,7 +117,7 @@ export default function ContingentEditModal({ group, participants, rates, busy, 
           {form.roster.map((participant, index) => (
             <fieldset key={participant.rowKey} className="grid grid-cols-1 items-end gap-2 rounded-lg border border-slate-200 p-3 md:grid-cols-12">
               <legend className="px-1 text-xs font-semibold text-slate-600">Participant {index + 1}</legend>
-              <label className="text-xs font-semibold text-slate-600 md:col-span-4">
+              <label className="text-xs font-semibold text-slate-600 md:col-span-3">
                 Full name
                 <input
                   value={participant.fullName}
@@ -125,7 +126,7 @@ export default function ContingentEditModal({ group, participants, rates, busy, 
                   required
                 />
               </label>
-              <label className="text-xs font-semibold text-slate-600 md:col-span-3">
+              <label className="text-xs font-semibold text-slate-600 md:col-span-2">
                 Section
                 <select
                   value={participant.category}
@@ -136,7 +137,7 @@ export default function ContingentEditModal({ group, participants, rates, busy, 
                   {Object.keys(rates).map((category) => <option key={category} value={category}>{category}</option>)}
                 </select>
               </label>
-              <label className="text-xs font-semibold text-slate-600 md:col-span-2">
+              <label className="text-xs font-semibold text-slate-600 md:col-span-1">
                 Age
                 <input
                   type="number"
@@ -149,7 +150,7 @@ export default function ContingentEditModal({ group, participants, rates, busy, 
                   required
                 />
               </label>
-              <label className="text-xs font-semibold text-slate-600 md:col-span-2">
+              <label className="text-xs font-semibold text-slate-600 md:col-span-1">
                 Gender
                 <select
                   value={participant.sex}
@@ -159,6 +160,15 @@ export default function ContingentEditModal({ group, participants, rates, busy, 
                   <option>Male</option>
                   <option>Female</option>
                 </select>
+              </label>
+              <label className="text-xs font-semibold text-slate-600 md:col-span-4">
+                School / Unit
+                <input
+                  value={participant.school || form.school}
+                  onChange={(event) => updateParticipant(participant.rowKey, 'school', event.target.value)}
+                  placeholder="Uses contingent school if blank"
+                  className="mt-1 w-full rounded border border-slate-300 px-2 py-2 text-sm font-normal"
+                />
               </label>
               <button
                 type="button"

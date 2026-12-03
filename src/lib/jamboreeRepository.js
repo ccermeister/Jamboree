@@ -146,7 +146,7 @@ export async function loadJamboreeData(profile) {
         feeSnapshot: Number(participant.fee_snapshot),
         division: groupMap.get(participant.group_id)?.division || '',
         district: groupMap.get(participant.group_id)?.district || '',
-        school: groupMap.get(participant.group_id)?.school || '',
+        school: participant.school || groupMap.get(participant.group_id)?.school || '',
         regDate: participant.registration_date,
         paidAmount: paymentTotals.get(participant.id) || 0,
       })),
@@ -317,11 +317,12 @@ export async function registerContingent({ division, district, school, bankRefer
     p_district: district,
     p_school: school,
     p_bank_reference: bankReference,
-    p_participants: participants.map(({ fullName, sex, age, category }) => ({
+    p_participants: participants.map(({ fullName, sex, age, category, school }) => ({
       fullName,
       sex,
       age: Number(age),
       category,
+      school: school || null,
     })),
   });
   return unwrap(result);
@@ -343,6 +344,7 @@ export async function updateRegistrationGroup({
       age: Number(participant.age),
       sex: participant.sex,
       category: participant.category,
+      school: participant.school || null,
     })),
   }));
 }
