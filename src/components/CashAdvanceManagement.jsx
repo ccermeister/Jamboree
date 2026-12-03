@@ -376,22 +376,24 @@ export default function CashAdvanceManagement({
             <meta charset="utf-8">
             <title>Cash Advance Records</title>
             <style>
-              @page { size: landscape; margin: 0.35in; }
+              @page { size: portrait; margin: 0.35in; }
               * { box-sizing: border-box; }
               body { margin: 0; color: #0f172a; font: 9pt/1.3 Arial, sans-serif; }
               .print-header { margin-bottom: 14px; border-bottom: 2px solid #0f172a; padding-bottom: 8px; }
               .print-header h1 { margin: 0; font-size: 18pt; }
               .print-header p { margin: 4px 0 0; color: #475569; }
               .print-advance + .print-advance { break-before: page; page-break-before: always; }
-              .print-advance { break-inside: auto; }
+              .print-advance { break-inside: avoid; page-break-inside: avoid; }
               h2 { margin: 10px 0 6px; font-size: 13pt; }
               h3 { margin: 10px 0 5px; font-size: 10pt; }
-              table { width: 100%; border-collapse: collapse; table-layout: auto; font-size: 8pt; }
+              table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 8pt; }
               thead { display: table-header-group; }
-              tr { break-inside: avoid; page-break-inside: avoid; }
-              th, td { border: 1px solid #cbd5e1; padding: 4px 6px; text-align: left; vertical-align: top; }
+              tr, th, td { break-inside: avoid; page-break-inside: avoid; }
+              th, td { border: 1px solid #cbd5e1; padding: 4px 6px; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+              .print-advance > table th { width: 24%; }
+              .print-advance > table td { width: 76%; }
               th { background: #f1f5f9; }
-              .print-history p, .print-liquidation p { margin: 3px 0; break-inside: avoid; orphans: 2; widows: 2; }
+              .print-history p, .print-liquidation p { margin: 3px 0; break-inside: avoid; page-break-inside: avoid; orphans: 2; widows: 2; }
               .print-history span { color: #64748b; }
             </style>
           </head>
@@ -521,12 +523,16 @@ export default function CashAdvanceManagement({
               <h2>Cash Advance · {advance.id}</h2>
               <table>
                 <tbody>
-                  <tr><th>Recipient</th><td>{advance.requester}</td><th>Amount</th><td>{formatPHP(advance.amount)}</td></tr>
-                  <tr><th>Date Requested</th><td>{advance.requestDate}</td><th>Status</th><td>{advance.status}</td></tr>
-                  <tr><th>Purpose</th><td colSpan="3">{advance.purpose}</td></tr>
-                  <tr><th>Remarks</th><td colSpan="3">{advance.remarks || '—'}</td></tr>
-                  <tr><th>Approved / Reviewed By</th><td>{advance.reviewedByName || 'Not reviewed'}</td><th>Date Released</th><td>{advance.releasedAt ? new Date(advance.releasedAt).toLocaleString() : 'Not released'}</td></tr>
-                  <tr><th>Released By</th><td>{advance.releasedByName || '—'}</td><th>CRV</th><td>{advance.crvNo || '—'}</td></tr>
+                  <tr><th>Recipient</th><td>{advance.requester}</td></tr>
+                  <tr><th>Amount</th><td>{formatPHP(advance.amount)}</td></tr>
+                  <tr><th>Date Requested</th><td>{advance.requestDate}</td></tr>
+                  <tr><th>Status</th><td>{advance.status}</td></tr>
+                  <tr><th>Purpose</th><td>{advance.purpose}</td></tr>
+                  <tr><th>Remarks</th><td>{advance.remarks || '—'}</td></tr>
+                  <tr><th>Approved / Reviewed By</th><td>{advance.reviewedByName || 'Not reviewed'}</td></tr>
+                  <tr><th>Date Released</th><td>{advance.releasedAt ? new Date(advance.releasedAt).toLocaleString() : 'Not released'}</td></tr>
+                  <tr><th>Released By</th><td>{advance.releasedByName || '—'}</td></tr>
+                  <tr><th>CRV</th><td>{advance.crvNo || '—'}</td></tr>
                 </tbody>
               </table>
 

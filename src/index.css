@@ -12,7 +12,7 @@
 
 @media print {
   @page cash-advance-print {
-    size: landscape;
+    size: portrait;
     margin: 0.25in;
   }
 
