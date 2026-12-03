@@ -14,13 +14,16 @@ import CashAdvanceManagement from './components/CashAdvanceManagement';
 import ContingentEditModal from './components/ContingentEditModal';
 import ExternalFundsManagement from './components/ExternalFundsManagement';
 import FinancialReports from './components/FinancialReports';
+import PalaroRegistration from './components/PalaroRegistration';
 import {
   archiveRegistrationGroup,
   loadJamboreeData,
+  registerPalaroParticipant,
   registerContingent,
   resetJamboreeRecords,
   saveJamboreeStatus,
   saveRegistrationRates,
+  savePalaroRates,
   saveTokenCategory,
   updateRegistrationGroup,
   writeAuditLog,
@@ -45,6 +48,12 @@ const INITIAL_RATES = {
 };
 const REGISTRATION_TEMPLATE_HEADERS = ['Full Name', 'Age', 'Gender', 'Section', 'School or Unit'];
 const REGISTRATION_SECTIONS = Object.keys(INITIAL_RATES);
+const INITIAL_PALARO_RATES = {
+  'Kid Scouts': 200,
+  'Kab Scouts': 200,
+  'Kawan Leader': 200,
+  'Langkay Leader': 200,
+};
 
 const INITIAL_GROUPS = [];
 
@@ -119,6 +128,11 @@ export default function App() {
   const [participants, setParticipants] = useState(INITIAL_PARTICIPANTS);
   const [registrationCollections, setRegistrationCollections] = useState(0);
   const [registrationPayments, setRegistrationPayments] = useState([]);
+  const [palaroRates, setPalaroRates] = useState(INITIAL_PALARO_RATES);
+  const [palaroRegistrations, setPalaroRegistrations] = useState([]);
+  const [palaroCollections, setPalaroCollections] = useState(0);
+  const [palaroRegistrationBusy, setPalaroRegistrationBusy] = useState(false);
+  const [palaroRatesBusy, setPalaroRatesBusy] = useState(false);
   const [externalFunds, setExternalFunds] = useState([]);
   const [participantHistory, setParticipantHistory] = useState([]);
   const [nextGroupNumber, setNextGroupNumber] = useState(1);
@@ -181,6 +195,9 @@ export default function App() {
     setParticipants(data.participants);
     setRegistrationCollections(data.registrationCollections);
     setRegistrationPayments(data.registrationPayments);
+    setPalaroRates({ ...INITIAL_PALARO_RATES, ...data.palaroRates });
+    setPalaroRegistrations(data.palaroRegistrations);
+    setPalaroCollections(data.palaroCollections);
     setExternalFunds(data.externalFunds);
     setParticipantHistory(data.participantHistory);
     setNextGroupNumber(data.nextGroupNumber);
@@ -418,10 +435,11 @@ export default function App() {
       releasedCashAdvances,
       returnedCashAdvances,
       totalUnliquidated,
-      cashAvailable: totalCollected + totalCouncilFunds + totalExternalDonationFunds - releasedCashAdvances + returnedCashAdvances,
+      cashAvailable: totalCollected + palaroCollections + totalCouncilFunds + totalExternalDonationFunds - releasedCashAdvances + returnedCashAdvances,
+      palaroCollections,
       verifiedCashAdvanceExpenses,
     };
-  }, [participants, registrationCollections, donations, externalFunds, accounts, advances, cashAdvanceTransactions]);
+  }, [participants, registrationCollections, palaroCollections, donations, externalFunds, accounts, advances, cashAdvanceTransactions]);
 
   const pendingAdvanceApprovals = !isLocked && ['Finance Admin', 'System Administrator'].includes(activeRole)
     ? advances.filter((advance) => advance.status === 'Pending').length
@@ -738,6 +756,59 @@ export default function App() {
     }
   };
 
+  const handlePalaroRegister = async (registration, onSuccess) => {
+    if (isLocked) return notify('Jamboree is Archived. Registrations are locked.', 'error');
+    if (!['System Administrator', 'Registration Personnel'].includes(activeRole)) {
+      return notify('Access denied: only Registration Personnel or System Administrator can register Palaro participants.', 'error');
+    }
+
+    setPalaroRegistrationBusy(true);
+    try {
+      await registerPalaroParticipant(registration);
+      onSuccess();
+      try {
+        await refreshWorkspace();
+      } catch (error) {
+        console.error('Palaro registration was saved, but workspace refresh failed:', error);
+        return notify(`Palaro registration was saved, but the workspace could not refresh: ${error.message}`, 'error');
+      }
+      notify(`${registration.fullName} registered for the Kid and Kab Scouts Palaro.`);
+    } catch (error) {
+      console.error('Unable to register Palaro participant:', error);
+      notify(`Palaro registration was not saved: ${error.message}`, 'error');
+    } finally {
+      setPalaroRegistrationBusy(false);
+    }
+  };
+
+  const handleSavePalaroRates = async (ratesToSave) => {
+    if (activeRole !== 'System Administrator') {
+      return notify('Only System Administrator can update Palaro registration prices.', 'error');
+    }
+
+    const updatedRates = {};
+    for (const category of Object.keys(INITIAL_PALARO_RATES)) {
+      const amount = Number(ratesToSave[category]);
+      if (!Number.isFinite(amount) || amount < 0) {
+        return notify(`Enter a valid non-negative Palaro registration price for ${category}.`, 'error');
+      }
+      updatedRates[category] = amount;
+    }
+
+    setPalaroRatesBusy(true);
+    try {
+      await savePalaroRates(updatedRates);
+      setPalaroRates(updatedRates);
+      await logAudit('PALARO_RATES_UPDATE', 'Updated Kid and Kab Scouts Palaro registration prices');
+      notify('Palaro registration prices updated.');
+    } catch (error) {
+      console.error('Unable to save Palaro registration rates:', error);
+      notify(`Palaro registration prices were not saved: ${error.message}`, 'error');
+    } finally {
+      setPalaroRatesBusy(false);
+    }
+  };
+
   const handleJamboreeStatusChange = async (status) => {
     if (activeRole !== 'System Administrator') {
       return notify('Only System Administrator can change Jamboree status.', 'error');
@@ -828,6 +899,7 @@ export default function App() {
   const navItems = [
     { id: 'dashboard', label: 'Executive Dashboard', icon: LayoutDashboard },
     { id: 'registration', label: 'Registrations & Contingents', icon: Users },
+    { id: 'palaro', label: 'Kid & Kab Scouts Palaro', icon: Award },
     { id: 'scoutSearch', label: 'Scout Search', icon: Search },
     { id: 'externalFunds', label: 'External Funds', icon: Landmark },
     { id: 'pricing', label: 'Registration Pricing', icon: Banknote },
@@ -1373,6 +1445,7 @@ export default function App() {
                   <div className="text-2xl font-bold text-emerald-800 mt-1">{formatPHP(metrics.cashAvailable)}</div>
                   <div className="mt-2 space-y-1 text-xs text-slate-600">
                     <div className="flex justify-between gap-2"><span>Jamboree Registration</span><span className="font-mono">{formatPHP(metrics.totalCollected)}</span></div>
+                    <div className="flex justify-between gap-2"><span>Kid and Kab Scouts Palaro</span><span className="font-mono">{formatPHP(metrics.palaroCollections)}</span></div>
                     <div className="flex justify-between gap-2"><span>Council Funds</span><span className="font-mono">{formatPHP(metrics.totalCouncilFunds)}</span></div>
                     <div className="flex justify-between gap-2"><span>Donation Funds</span><span className="font-mono">{formatPHP(metrics.totalExternalDonationFunds)}</span></div>
                     <div className="flex justify-between gap-2 border-t border-slate-100 pt-1"><span>Cash Advances Released (net of returns)</span><span className="font-mono">−{formatPHP(metrics.releasedCashAdvances - metrics.returnedCashAdvances)}</span></div>
@@ -1905,6 +1978,19 @@ export default function App() {
                 />
               )}
             </div>
+          )}
+
+          {activeTab === 'palaro' && (
+            <PalaroRegistration
+              registrations={palaroRegistrations}
+              rates={palaroRates}
+              activeRole={activeRole}
+              isLocked={isLocked}
+              registrationBusy={palaroRegistrationBusy}
+              ratesBusy={palaroRatesBusy}
+              onRegister={handlePalaroRegister}
+              onSaveRates={handleSavePalaroRates}
+            />
           )}
 
           {/* CRV REGISTER */}

@@ -55,7 +55,7 @@ export default function FinancialReports({ registrationPayments, externalFunds, 
       <div className="border-b border-slate-200 p-5">
         <h2 className="font-bold text-slate-800">Daily Financial Activity</h2>
         <p className="mt-1 text-xs text-slate-500">
-          Registration is grouped by payment date, active external funds by received date, and finalized cash-advance expenses by expense date.
+          Jamboree payments and Palaro registration collections are grouped by their recorded dates, active external funds by received date, and finalized cash-advance expenses by expense date.
         </p>
       </div>
       <div className="overflow-x-auto">

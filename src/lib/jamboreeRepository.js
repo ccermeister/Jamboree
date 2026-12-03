@@ -34,6 +34,8 @@ export async function loadJamboreeData(profile) {
     cashAdvanceReimbursementsResult,
     cashAdvanceHistoryResult,
     auditLogsResult,
+    palaroRatesResult,
+    palaroRegistrationsResult,
   ] = await Promise.all([
     client.from('jamboree_settings').select('*').eq('id', 1).single(),
     client.from('fee_rates').select('category, amount'),
@@ -53,6 +55,8 @@ export async function loadJamboreeData(profile) {
     client.from('cash_advance_reimbursements').select('*').order('created_at', { ascending: false }),
     client.from('cash_advance_history').select('*').order('created_at', { ascending: false }),
     client.from('audit_logs').select('*').order('created_at', { ascending: false }).limit(200),
+    client.from('palaro_fee_rates').select('category, amount').order('category'),
+    client.from('palaro_registrations').select('*').order('created_at', { ascending: false }),
   ]);
 
   const settings = unwrap(settingsResult);
@@ -73,6 +77,8 @@ export async function loadJamboreeData(profile) {
   const cashAdvanceReimbursementsRows = unwrap(cashAdvanceReimbursementsResult);
   const cashAdvanceHistoryRows = unwrap(cashAdvanceHistoryResult);
   const auditLogsRows = unwrap(auditLogsResult);
+  const palaroRatesRows = unwrap(palaroRatesResult);
+  const palaroRegistrationsRows = unwrap(palaroRegistrationsResult);
 
   const activePaymentsRows = paymentsRows.filter((payment) => !payment.voided_at);
   const paymentTotals = activePaymentsRows.reduce((totals, payment) => {
@@ -111,10 +117,29 @@ export async function loadJamboreeData(profile) {
     },
     rates: Object.fromEntries(ratesRows.map((rate) => [rate.category, Number(rate.amount)])),
     registrationCollections: activePaymentsRows.reduce((sum, payment) => sum + Number(payment.amount), 0),
-    registrationPayments: activePaymentsRows.map((payment) => ({
-      date: payment.payment_date,
-      amount: Number(payment.amount),
+    palaroRates: Object.fromEntries(palaroRatesRows.map((rate) => [rate.category, Number(rate.amount)])),
+    palaroRegistrations: palaroRegistrationsRows.map((registration) => ({
+      id: registration.id,
+      fullName: registration.full_name,
+      age: registration.age,
+      sex: registration.sex,
+      category: registration.category,
+      fee: Number(registration.fee_snapshot),
+      paymentMethod: registration.payment_method,
+      paymentReference: registration.payment_reference || '',
+      registrationDate: registration.registration_date,
     })),
+    palaroCollections: palaroRegistrationsRows.reduce((sum, registration) => sum + Number(registration.fee_snapshot), 0),
+    registrationPayments: [
+      ...activePaymentsRows.map((payment) => ({
+        date: payment.payment_date,
+        amount: Number(payment.amount),
+      })),
+      ...palaroRegistrationsRows.map((registration) => ({
+        date: registration.registration_date,
+        amount: Number(registration.fee_snapshot),
+      })),
+    ],
     participantHistory: participantsRows.map((participant) => ({
       id: participant.participant_code,
       fullName: participant.full_name,
@@ -360,6 +385,26 @@ export async function saveRegistrationRates(rates) {
   const client = requireSupabase();
   return unwrap(await client.from('fee_rates').upsert(
     Object.entries(rates).map(([category, amount]) => ({ category, amount })),
+    { onConflict: 'category' },
+  ));
+}
+
+export async function registerPalaroParticipant({ fullName, age, sex, category, paymentMethod, paymentReference }) {
+  const client = requireSupabase();
+  return unwrap(await client.rpc('register_palaro_participant', {
+    p_full_name: fullName,
+    p_age: Number(age),
+    p_sex: sex,
+    p_category: category,
+    p_payment_method: paymentMethod,
+    p_payment_reference: paymentReference || null,
+  }));
+}
+
+export async function savePalaroRates(rates) {
+  const client = requireSupabase();
+  return unwrap(await client.from('palaro_fee_rates').upsert(
+    Object.entries(rates).map(([category, amount]) => ({ category, amount: Number(amount) })),
     { onConflict: 'category' },
   ));
 }
