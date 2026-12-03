@@ -439,10 +439,84 @@ export default function CashAdvanceManagement({
         </form>
       </section>
 
+      <div id="printable-cash-advances" className="hidden">
+        <div className="print-header">
+          <h1>Cash Advance Records</h1>
+          <p>Printed {new Date().toLocaleString()}</p>
+        </div>
+        {advances.map((advance) => {
+          const liquidation = liquidations.find((item) => item.advanceId === advance.id);
+          const advanceHistory = history.filter((entry) => entry.advanceId === advance.dbId);
+          const advanceTransactions = transactions.filter((entry) => entry.advanceId === advance.dbId);
+          return (
+            <section key={advance.dbId} className="print-advance">
+              <h2>Cash Advance · {advance.id}</h2>
+              <table>
+                <tbody>
+                  <tr><th>Recipient</th><td>{advance.requester}</td><th>Amount</th><td>{formatPHP(advance.amount)}</td></tr>
+                  <tr><th>Date Requested</th><td>{advance.requestDate}</td><th>Status</th><td>{advance.status}</td></tr>
+                  <tr><th>Purpose</th><td colSpan="3">{advance.purpose}</td></tr>
+                  <tr><th>Remarks</th><td colSpan="3">{advance.remarks || '—'}</td></tr>
+                  <tr><th>Approved / Reviewed By</th><td>{advance.reviewedByName || 'Not reviewed'}</td><th>Date Released</th><td>{advance.releasedAt ? new Date(advance.releasedAt).toLocaleString() : 'Not released'}</td></tr>
+                  <tr><th>Released By</th><td>{advance.releasedByName || '—'}</td><th>CRV</th><td>{advance.crvNo || '—'}</td></tr>
+                </tbody>
+              </table>
+
+              {(advanceHistory.length > 0 || advanceTransactions.length > 0) && (
+                <div className="print-history">
+                  <h3>Transaction History</h3>
+                  {advanceHistory.map((entry) => (
+                    <p key={entry.id}>
+                      {formatHistorySentence(entry, entry.actorId === profile.id ? profile.full_name : '')}
+                      {' '}<span>({new Date(entry.createdAt).toLocaleString()} · {entry.actorName || 'System'})</span>
+                    </p>
+                  ))}
+                  {advanceTransactions.map((entry) => (
+                    <p key={entry.id}>
+                      {entry.type}: {formatPHP(entry.amount)} — {entry.notes || 'No notes'}
+                      {' '}<span>({new Date(entry.createdAt).toLocaleString()} · {entry.actorName || 'Staff'})</span>
+                    </p>
+                  ))}
+                </div>
+              )}
+
+              {liquidation && (
+                <div className="print-liquidation">
+                  <h3>Liquidation · {liquidation.status}</h3>
+                  <p>Submitted: {liquidation.submittedAt ? new Date(liquidation.submittedAt).toLocaleString() : liquidation.dateSubmitted}</p>
+                  <p>Verified actual expenses: {formatPHP(liquidation.items.reduce((sum, item) => sum + item.amount, 0))}</p>
+                  <p>Unused balance returned: {formatPHP(liquidation.cashReturned)} · Excess expenses: {formatPHP(liquidation.excessAmount)}</p>
+                  {liquidation.items.length > 0 && (
+                    <table>
+                      <thead><tr><th>Date</th><th>Expense</th><th>Amount</th><th>Remarks</th></tr></thead>
+                      <tbody>
+                        {liquidation.items.map((item) => (
+                          <tr key={item.id}><td>{item.date}</td><td>{item.description}</td><td>{formatPHP(item.amount)}</td><td>{item.remarks || '—'}</td></tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+                </div>
+              )}
+            </section>
+          );
+        })}
+        {advances.length === 0 && <p>No cash advance records found.</p>}
+      </div>
+
       <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-        <div className="border-b border-slate-200 p-4">
-          <h3 className="font-bold text-slate-800">Cash Advance Records</h3>
-          <p className="mt-1 text-xs text-slate-500">Each record retains approval, release, receipt, liquidation, and transaction history.</p>
+        <div className="flex items-start justify-between gap-3 border-b border-slate-200 p-4">
+          <div>
+            <h3 className="font-bold text-slate-800">Cash Advance Records</h3>
+            <p className="mt-1 text-xs text-slate-500">Each record retains approval, release, receipt, liquidation, and transaction history.</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="shrink-0 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            Print All
+          </button>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[900px] text-left text-sm">
@@ -523,10 +597,13 @@ export default function CashAdvanceManagement({
                       <tr>
                         <td colSpan="5" className="p-0">
                           <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
-                            <section role="dialog" aria-modal="true" aria-label={`Cash advance details ${advance.id}`} className="max-h-full w-full max-w-6xl overflow-y-auto rounded-xl bg-slate-50 p-4 shadow-xl">
+                            <section id="printable-cash-advance-modal" role="dialog" aria-modal="true" aria-label={`Cash advance details ${advance.id}`} className="max-h-full w-full max-w-6xl overflow-y-auto rounded-xl bg-slate-50 p-4 shadow-xl">
                               <div className="mb-4 flex items-center justify-between gap-3">
                                 <h3 className="text-lg font-bold text-slate-900">Cash Advance Details · {advance.id}</h3>
-                                <button type="button" onClick={() => setExpandedAdvanceId(null)} className="rounded border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold">Close</button>
+                                <div className="flex gap-2">
+                                  <button type="button" onClick={() => window.print()} className="print:hidden rounded bg-[#115E34] px-3 py-1.5 text-sm font-semibold text-white">Print</button>
+                                  <button type="button" onClick={() => setExpandedAdvanceId(null)} className="print:hidden rounded border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold">Close</button>
+                                </div>
                               </div>
                           <div className="grid gap-4 lg:grid-cols-2">
                             <div className="space-y-3 rounded-lg border border-slate-200 bg-white p-4">

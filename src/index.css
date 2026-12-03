@@ -6,6 +6,90 @@
   body * {
     visibility: hidden;
   }
+  #printable-cash-advance-modal,
+  #printable-cash-advance-modal *,
+  #printable-cash-advances,
+  #printable-cash-advances * {
+    visibility: visible;
+  }
+
+  #printable-cash-advance-modal {
+    position: fixed;
+    left: 0;
+    top: 0;
+    max-height: none !important;
+    width: 100% !important;
+    max-width: none !important;
+    overflow: visible !important;
+    border-radius: 0 !important;
+    background: white !important;
+    box-shadow: none !important;
+  }
+
+  #printable-cash-advances {
+    display: block !important;
+    position: fixed;
+    left: 0;
+    top: 0;
+    width: 100%;
+    background: white;
+  }
+
+  #printable-cash-advances .print-header {
+    border-bottom: 2px solid #0f172a;
+    margin-bottom: 16px;
+  }
+
+  #printable-cash-advances .print-header h1 {
+    margin: 0;
+    font-size: 18pt;
+  }
+
+  #printable-cash-advances .print-header p {
+    font-size: 9pt;
+  }
+
+  #printable-cash-advances .print-advance {
+    break-after: page;
+    break-inside: avoid;
+  }
+
+  #printable-cash-advances .print-advance:last-child {
+    break-after: auto;
+  }
+
+  #printable-cash-advances h2,
+  #printable-cash-advances h3 {
+    margin: 12px 0 6px;
+  }
+
+  #printable-cash-advances table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 9pt;
+  }
+
+  #printable-cash-advances th,
+  #printable-cash-advances td {
+    border: 1px solid #cbd5e1;
+    padding: 5px;
+    text-align: left;
+  }
+
+  #printable-cash-advances th {
+    background: #f1f5f9;
+  }
+
+  #printable-cash-advances .print-history p,
+  #printable-cash-advances .print-liquidation p {
+    margin: 4px 0;
+    font-size: 9pt;
+  }
+
+  #printable-cash-advances .print-history span {
+    color: #64748b;
+  }
+
   #printable-crv-voucher, #printable-crv-voucher *,
   #printable-contingent-registration, #printable-contingent-registration *,
   #printable-registration-breakdown, #printable-registration-breakdown * {
