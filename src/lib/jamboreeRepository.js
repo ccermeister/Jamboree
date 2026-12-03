@@ -124,6 +124,7 @@ export async function loadJamboreeData(profile) {
       age: registration.age,
       sex: registration.sex,
       category: registration.category,
+      school: registration.school || '',
       fee: Number(registration.fee_snapshot),
       paymentMethod: registration.payment_method,
       paymentReference: registration.payment_reference || '',
@@ -389,13 +390,16 @@ export async function saveRegistrationRates(rates) {
   ));
 }
 
-export async function registerPalaroParticipant({ fullName, age, sex, category, paymentMethod, paymentReference }) {
+export async function registerPalaroParticipants({ participants, paymentMethod, paymentReference }) {
   const client = requireSupabase();
-  return unwrap(await client.rpc('register_palaro_participant', {
-    p_full_name: fullName,
-    p_age: Number(age),
-    p_sex: sex,
-    p_category: category,
+  return unwrap(await client.rpc('register_palaro_participants', {
+    p_participants: participants.map(({ fullName, age, sex, category, school }) => ({
+      fullName,
+      age: Number(age),
+      sex,
+      category,
+      school: school || null,
+    })),
     p_payment_method: paymentMethod,
     p_payment_reference: paymentReference || null,
   }));

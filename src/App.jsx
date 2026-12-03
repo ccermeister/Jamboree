@@ -18,7 +18,7 @@ import PalaroRegistration from './components/PalaroRegistration';
 import {
   archiveRegistrationGroup,
   loadJamboreeData,
-  registerPalaroParticipant,
+  registerPalaroParticipants,
   registerContingent,
   resetJamboreeRecords,
   saveJamboreeStatus,
@@ -764,7 +764,7 @@ export default function App() {
 
     setPalaroRegistrationBusy(true);
     try {
-      await registerPalaroParticipant(registration);
+      await registerPalaroParticipants(registration);
       onSuccess();
       try {
         await refreshWorkspace();
@@ -772,7 +772,7 @@ export default function App() {
         console.error('Palaro registration was saved, but workspace refresh failed:', error);
         return notify(`Palaro registration was saved, but the workspace could not refresh: ${error.message}`, 'error');
       }
-      notify(`${registration.fullName} registered for the Kid and Kab Scouts Palaro.`);
+      notify(`${registration.participants.length} participant${registration.participants.length === 1 ? '' : 's'} registered for the Kid and Kab Scouts Palaro.`);
     } catch (error) {
       console.error('Unable to register Palaro participant:', error);
       notify(`Palaro registration was not saved: ${error.message}`, 'error');
