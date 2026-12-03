@@ -106,6 +106,9 @@ export default function App() {
   const [activeTab, setActiveTab] = useState('dashboard');
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [toast, setToast] = useState(null);
+  const [displayNameModalOpen, setDisplayNameModalOpen] = useState(false);
+  const [displayNameDraft, setDisplayNameDraft] = useState('');
+  const [displayNameBusy, setDisplayNameBusy] = useState(false);
 
   const [settings, setSettings] = useState(INITIAL_SETTINGS);
   const [rates, setRates] = useState(INITIAL_RATES);
@@ -296,6 +299,46 @@ export default function App() {
     }
     setProfile(null);
     setActiveRole('');
+  };
+
+  const openDisplayNameModal = () => {
+    setDisplayNameDraft(profile.full_name || '');
+    setDisplayNameModalOpen(true);
+  };
+
+  const handleSaveDisplayName = async (event) => {
+    event.preventDefault();
+    const displayName = displayNameDraft.trim();
+    if (!displayName) return notify('Enter a display name.', 'error');
+    if (displayName.length > 80) return notify('Display name must be 80 characters or fewer.', 'error');
+
+    setDisplayNameBusy(true);
+    try {
+      const { error } = await supabase.rpc('update_my_display_name', {
+        p_display_name: displayName,
+      });
+      if (error) throw error;
+
+      const previousName = profile.full_name;
+      setProfile((current) => ({ ...current, full_name: displayName }));
+      setDisplayNameModalOpen(false);
+      notify('Display name updated.');
+
+      try {
+        await writeAuditLog({
+          actorId: profile.id,
+          action: 'UPDATE_DISPLAY_NAME',
+          details: `Changed display name from "${previousName}" to "${displayName}".`,
+        });
+      } catch (auditError) {
+        console.error('Unable to write display name audit entry:', auditError);
+      }
+    } catch (error) {
+      console.error('Unable to update display name:', error);
+      notify(error.message || 'Unable to update display name.', 'error');
+    } finally {
+      setDisplayNameBusy(false);
+    }
   };
 
   const handleSystemReset = async () => {
@@ -1046,7 +1089,14 @@ export default function App() {
 
           <div className="flex items-center gap-3">
             <div className="text-right">
-              <div className="text-sm font-semibold text-slate-800">{profile.full_name}</div>
+              <button
+                type="button"
+                onClick={openDisplayNameModal}
+                className="text-sm font-semibold text-slate-800 hover:text-emerald-800 hover:underline"
+                title="Change display name"
+              >
+                {profile.full_name}
+              </button>
               <div className="text-xs text-slate-500">{activeRole} · {profile.email}</div>
             </div>
             <button
@@ -2310,6 +2360,55 @@ export default function App() {
               </button>
             </footer>
           </section>
+        </div>
+      )}
+
+      {displayNameModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (!displayNameBusy && event.target === event.currentTarget) setDisplayNameModalOpen(false);
+          }}
+        >
+          <form
+            onSubmit={handleSaveDisplayName}
+            className="w-full max-w-md rounded-xl bg-white shadow-xl"
+          >
+            <div className="border-b border-slate-200 px-5 py-4">
+              <h2 className="text-lg font-bold text-slate-900">Change display name</h2>
+              <p className="mt-1 text-xs text-slate-500">This name will appear in your profile and activity records.</p>
+            </div>
+            <div className="px-5 py-4">
+              <label className="block text-xs font-semibold text-slate-600">
+                Display name
+                <input
+                  value={displayNameDraft}
+                  onChange={(event) => setDisplayNameDraft(event.target.value)}
+                  maxLength={80}
+                  autoFocus
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal text-slate-900"
+                />
+              </label>
+            </div>
+            <div className="flex justify-end gap-2 border-t border-slate-200 bg-slate-50 px-5 py-3">
+              <button
+                type="button"
+                disabled={displayNameBusy}
+                onClick={() => setDisplayNameModalOpen(false)}
+                className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={displayNameBusy}
+                className="rounded-lg bg-[#115E34] px-4 py-2 text-sm font-semibold text-white disabled:bg-slate-400"
+              >
+                {displayNameBusy ? 'Saving...' : 'Save Name'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
 
