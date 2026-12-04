@@ -702,6 +702,7 @@ export default function App() {
         ['kid scout', 'Kid Scouts'],
         ['kab scout', 'Kab Scouts'],
         ['boy scout', 'Boy Scouts'],
+        ['boy scouting', 'Boy Scouts'],
         ['senior scout', 'Senior Scouts'],
         ['senior scouting', 'Senior Scouts'],
         ['rover scout', 'Rover Scouts'],
