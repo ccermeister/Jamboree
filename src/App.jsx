@@ -669,19 +669,37 @@ export default function App() {
 
       const normalizeHeader = (value) => String(value).trim().toLowerCase().replace(/\s+/g, ' ');
       const headers = rows[0].map(normalizeHeader);
-      const columnIndexes = REGISTRATION_TEMPLATE_HEADERS.map((header) => headers.indexOf(normalizeHeader(header)));
+      const headerColumnIndexes = REGISTRATION_TEMPLATE_HEADERS.map((header) => headers.indexOf(normalizeHeader(header)));
       const missingHeaders = REGISTRATION_TEMPLATE_HEADERS
         .slice(0, 4)
-        .filter((_, index) => columnIndexes[index] === -1);
-      if (missingHeaders.length > 0) {
+        .filter((_, index) => headerColumnIndexes[index] === -1);
+      const hasHeaders = missingHeaders.length === 0;
+      const firstRow = rows[0];
+      const firstRowAge = String(firstRow[1] ?? '').trim();
+      const firstRowGender = String(firstRow[2] ?? '').trim().toLowerCase();
+      const hasHeaderlessRoster = !hasHeaders &&
+        firstRow.length >= 4 &&
+        String(firstRow[0] ?? '').trim() &&
+        firstRowAge !== '' &&
+        Number.isInteger(Number(firstRowAge)) &&
+        ['male', 'female'].includes(firstRowGender);
+      if (!hasHeaders && !hasHeaderlessRoster) {
         setImportNotice(`Missing required column${missingHeaders.length > 1 ? 's' : ''}: ${missingHeaders.join(', ')}. Use the downloadable template.`);
         return;
       }
 
-      const sectionsByName = new Map(REGISTRATION_SECTIONS.map((section) => [section.toLowerCase(), section]));
+      const columnIndexes = hasHeaders
+        ? headerColumnIndexes
+        : REGISTRATION_TEMPLATE_HEADERS.map((_, index) => index);
+      const sectionsByName = new Map([
+        ...REGISTRATION_SECTIONS.map((section) => [section.toLowerCase(), section]),
+        ['senior scouting', 'Senior Scouts'],
+        ['rover scouting', 'Rover Scouts'],
+        ['adult leader', 'Unit Leader'],
+      ]);
       const importedRoster = [];
       const rowErrors = [];
-      rows.slice(1).forEach((row, index) => {
+      (hasHeaders ? rows.slice(1) : rows).forEach((row, index) => {
         const [fullNameValue, ageValue, genderValue, sectionValue, schoolValue] = columnIndexes.map((columnIndex) => row[columnIndex]);
         const fullName = String(fullNameValue ?? '').trim();
         const ageText = String(ageValue ?? '').trim();
@@ -689,7 +707,7 @@ export default function App() {
         const gender = String(genderValue ?? '').trim().toLowerCase();
         const section = sectionsByName.get(String(sectionValue ?? '').trim().toLowerCase());
         const school = String(schoolValue ?? '').trim();
-        const rowNumber = index + 2;
+        const rowNumber = index + (hasHeaders ? 2 : 1);
         const errors = [];
 
         if (!fullName) errors.push('Full Name is required');
@@ -721,7 +739,15 @@ export default function App() {
         return;
       }
 
-      setRegForm((form) => ({ ...form, roster: [...form.roster, ...importedRoster] }));
+      setRegForm((form) => {
+        const hasRosterData = form.roster.some((participant) =>
+          participant.fullName.trim() || String(participant.age).trim() || participant.school.trim()
+        );
+        return {
+          ...form,
+          roster: hasRosterData ? [...form.roster, ...importedRoster] : importedRoster,
+        };
+      });
       setImportNotice(`Validated and added ${importedRoster.length} participant${importedRoster.length === 1 ? '' : 's'} to the contingent roster.`);
     } catch (error) {
       console.error('Unable to read registration file:', error);
@@ -1757,7 +1783,7 @@ export default function App() {
                   >
                     <Upload className="w-4 h-4" /> Upload Excel / CSV
                   </button>
-                  <span className="text-xs text-slate-500">Required columns: Full Name, Age, Gender, Section. School or Unit is optional per participant.</span>
+                  <span className="text-xs text-slate-500">Required columns: Full Name, Age, Gender, Section. Headerless files are accepted in this order; School or Unit is optional.</span>
                   <div className="ml-auto flex gap-2">
                     <button
                       type="button"
