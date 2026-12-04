@@ -691,11 +691,24 @@ export default function App() {
       const columnIndexes = hasHeaders
         ? headerColumnIndexes
         : REGISTRATION_TEMPLATE_HEADERS.map((_, index) => index);
+      const normalizeSectionName = (value) => String(value ?? '')
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, ' ')
+        .trim()
+        .replace(/\s+/g, ' ');
       const sectionsByName = new Map([
-        ...REGISTRATION_SECTIONS.map((section) => [section.toLowerCase(), section]),
+        ...REGISTRATION_SECTIONS.map((section) => [normalizeSectionName(section), section]),
+        ['kid scout', 'Kid Scouts'],
+        ['kab scout', 'Kab Scouts'],
+        ['boy scout', 'Boy Scouts'],
+        ['senior scout', 'Senior Scouts'],
         ['senior scouting', 'Senior Scouts'],
+        ['rover scout', 'Rover Scouts'],
         ['rover scouting', 'Rover Scouts'],
+        ['unit leaders', 'Unit Leader'],
         ['adult leader', 'Unit Leader'],
+        ['adult leaders', 'Unit Leader'],
       ]);
       const importedRoster = [];
       const rowErrors = [];
@@ -705,7 +718,7 @@ export default function App() {
         const ageText = String(ageValue ?? '').trim();
         const age = Number(ageText);
         const gender = String(genderValue ?? '').trim().toLowerCase();
-        const section = sectionsByName.get(String(sectionValue ?? '').trim().toLowerCase());
+        const section = sectionsByName.get(normalizeSectionName(sectionValue));
         const school = String(schoolValue ?? '').trim();
         const rowNumber = index + (hasHeaders ? 2 : 1);
         const errors = [];
