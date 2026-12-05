@@ -1225,7 +1225,7 @@ export default function App() {
             <div>
               <div className="text-xs font-bold uppercase tracking-widest text-emerald-800">Registration lookup</div>
               <h2 className="mt-1 text-xl font-bold text-slate-900">Find a participant or staff member</h2>
-              <p className="mt-2 text-sm text-slate-500">Search using the ID number issued during registration.</p>
+              <p className="mt-2 text-sm text-slate-500">Search using the ID number issued during registration. Include the letters and dashes.</p>
             </div>
             <form onSubmit={handleIdLookup} className="space-y-3">
               <label className="block text-sm font-medium text-slate-700">
