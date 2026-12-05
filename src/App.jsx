@@ -19,12 +19,15 @@ import StaffRegistration from './components/StaffRegistration';
 import {
   archiveRegistrationGroup,
   deleteStaffMember,
+  deleteServiceTeamMember,
   loadJamboreeData,
   registerPalaroParticipants,
   registerContingent,
   resetJamboreeRecords,
   saveStaffMembers,
+  saveServiceTeamMembers,
   updateStaffMember,
+  updateServiceTeamMember,
   saveJamboreeStatus,
   saveRegistrationRates,
   savePalaroRates,
@@ -136,6 +139,7 @@ export default function App() {
   const [groups, setGroups] = useState(INITIAL_GROUPS);
   const [participants, setParticipants] = useState(INITIAL_PARTICIPANTS);
   const [staffMembers, setStaffMembers] = useState([]);
+  const [serviceTeamMembers, setServiceTeamMembers] = useState([]);
   const [registrationCollections, setRegistrationCollections] = useState(0);
   const [registrationPayments, setRegistrationPayments] = useState([]);
   const [palaroRates, setPalaroRates] = useState(INITIAL_PALARO_RATES);
@@ -205,6 +209,7 @@ export default function App() {
     setGroups(data.groups);
     setParticipants(data.participants);
     setStaffMembers(data.staffMembers);
+    setServiceTeamMembers(data.serviceTeamMembers);
     setRegistrationCollections(data.registrationCollections);
     setRegistrationPayments(data.registrationPayments);
     setPalaroRates({ ...INITIAL_PALARO_RATES, ...data.palaroRates });
@@ -390,6 +395,52 @@ export default function App() {
     await deleteStaffMember(idNumber);
     setStaffMembers((currentMembers) => currentMembers.filter((member) => member.idNumber !== idNumber));
     await logAudit('STAFF_RECORD_DELETE', `Deleted staff record ${idNumber}`);
+  };
+
+  const handleServiceTeamImport = async (members) => {
+    if (!['System Administrator', 'Registration Personnel'].includes(activeRole)) {
+      throw new Error('Only Registration Personnel or a System Administrator can import service team members.');
+    }
+    const savedMembers = await saveServiceTeamMembers(members);
+    setServiceTeamMembers((currentMembers) => {
+      const membersById = new Map(currentMembers.map((member) => [member.idNumber, member]));
+      savedMembers.forEach((member) => {
+        membersById.set(member.id_number, {
+          idNumber: member.id_number,
+          fullName: member.full_name,
+          designation: member.designation,
+        });
+      });
+      return [...membersById.values()].sort((first, second) => first.fullName.localeCompare(second.fullName));
+    });
+    await logAudit('SERVICE_TEAM_ROSTER_IMPORT', `Imported or updated ${savedMembers.length} service team records`);
+    return savedMembers.length;
+  };
+
+  const handleServiceTeamUpdate = async (currentIdNumber, member) => {
+    if (!['System Administrator', 'Registration Personnel'].includes(activeRole)) {
+      throw new Error('Only Registration Personnel or a System Administrator can edit service team members.');
+    }
+    const savedMember = await updateServiceTeamMember(currentIdNumber, member);
+    const updated = {
+      idNumber: savedMember.id_number,
+      fullName: savedMember.full_name,
+      designation: savedMember.designation,
+    };
+    setServiceTeamMembers((currentMembers) => currentMembers
+      .map((current) => current.idNumber === currentIdNumber ? updated : current)
+      .sort((first, second) => first.fullName.localeCompare(second.fullName)));
+    await logAudit('SERVICE_TEAM_RECORD_UPDATE', `Updated service team record ${currentIdNumber} to ${updated.idNumber}`);
+    return updated;
+  };
+
+  const handleServiceTeamDelete = async (idNumber) => {
+    if (!['System Administrator', 'Registration Personnel'].includes(activeRole)) {
+      throw new Error('Only Registration Personnel or a System Administrator can delete service team members.');
+    }
+    await deleteServiceTeamMember(idNumber);
+    setServiceTeamMembers((currentMembers) => currentMembers.filter((member) => member.idNumber !== idNumber));
+    await logAudit('SERVICE_TEAM_RECORD_DELETE', `Deleted service team record ${idNumber}`);
   };
 
   const handleSignOut = async () => {
@@ -1024,12 +1075,13 @@ export default function App() {
     { id: 'palaro', label: 'Kid & Kab Scouts Palaro', icon: Award },
     { id: 'scoutSearch', label: 'Scout Search', icon: Search },
     { id: 'staff', label: 'Staff Registration', icon: Users },
+    { id: 'serviceTeam', label: 'Service Team Registration', icon: Users },
     { id: 'externalFunds', label: 'External Funds', icon: Landmark },
     { id: 'pricing', label: 'Registration Pricing', icon: Banknote },
     { id: 'advances', label: 'Cash Advances & Liquidations', icon: Banknote },
     { id: 'reports', label: 'Financial Reports', icon: FileBarChart2 },
     { id: 'settings', label: 'Jamboree & Audit Setup', icon: Settings },
-  ].filter((item) => item.id !== 'staff' || canManageStaff);
+  ].filter((item) => !['staff', 'serviceTeam'].includes(item.id) || canManageStaff);
 
   const filteredGroups = groups.filter((group) => {
     const groupParticipants = participants.filter((participant) => participant.groupId === group.id);
@@ -1252,7 +1304,7 @@ export default function App() {
           <section className="w-full space-y-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
             <div>
               <div className="text-xs font-bold uppercase tracking-widest text-emerald-800">Registration lookup</div>
-              <h2 className="mt-1 text-xl font-bold text-slate-900">Find a participant or staff member</h2>
+              <h2 className="mt-1 text-xl font-bold text-slate-900">Find a participant, staff, or service team member</h2>
               <p className="mt-2 text-sm text-slate-500">Search using the ID number issued during registration. Include the letters and dashes.</p>
             </div>
             <form onSubmit={handleIdLookup} className="space-y-3">
@@ -1286,7 +1338,7 @@ export default function App() {
                       <div className="text-xs font-semibold uppercase tracking-wide text-emerald-800">{result.record_type}</div>
                       <h3 className="mt-1 font-bold text-slate-900">{result.full_name}</h3>
                       <p className="mt-1 font-mono text-sm text-slate-700">{result.id_number}</p>
-                      {result.record_type === 'Staff' ? (
+                      {result.record_type !== 'Participant' ? (
                         <p className="mt-2 text-sm text-slate-600">{result.designation}</p>
                       ) : (
                         <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1 text-sm">
@@ -1299,7 +1351,7 @@ export default function App() {
                 </div>
               ) : (
                 <p role="status" className="rounded-lg bg-slate-50 p-3 text-sm text-slate-600">
-                  No active participant or staff record was found for that ID number.
+                  No active participant, staff, or service team record was found for that ID number.
                 </p>
               )
             )}
@@ -1541,6 +1593,18 @@ export default function App() {
               onImport={handleStaffImport}
               onUpdate={handleStaffUpdate}
               onDelete={handleStaffDelete}
+            />
+          )}
+          {activeTab === 'serviceTeam' && canManageStaff && (
+            <StaffRegistration
+              staffMembers={serviceTeamMembers}
+              onImport={handleServiceTeamImport}
+              onUpdate={handleServiceTeamUpdate}
+              onDelete={handleServiceTeamDelete}
+              pageTitle="Service Team Registration"
+              singularLabel="service team member"
+              pluralLabel="service team members"
+              sheetNames={['Service Team', 'Support Staff', 'Support Staf']}
             />
           )}
           {activeTab === 'scoutSearch' && (

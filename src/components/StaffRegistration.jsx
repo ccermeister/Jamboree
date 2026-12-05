@@ -11,7 +11,16 @@ function normalizeName(value) {
   return String(value ?? '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase();
 }
 
-export default function StaffRegistration({ staffMembers, onImport, onUpdate, onDelete }) {
+export default function StaffRegistration({
+  staffMembers,
+  onImport,
+  onUpdate,
+  onDelete,
+  pageTitle = 'Staff Registration',
+  singularLabel = 'staff member',
+  pluralLabel = 'staff members',
+  sheetNames = ['Staff'],
+}) {
   const fileInput = useRef(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState(null);
@@ -37,11 +46,11 @@ export default function StaffRegistration({ staffMembers, onImport, onUpdate, on
       setKeptDuplicateIds(new Set());
       setNotice({
         type: 'success',
-        text: `${importedCount} staff record${importedCount === 1 ? '' : 's'} imported or updated. Staff are stored separately from participants.`,
+        text: `${importedCount} ${singularLabel} record${importedCount === 1 ? '' : 's'} imported or updated. These records are stored separately from participants.`,
       });
     } catch (error) {
-      console.error('Unable to import staff roster:', error);
-      setNotice({ type: 'error', text: error.message || 'Unable to import the staff roster.' });
+      console.error(`Unable to import ${pluralLabel}:`, error);
+      setNotice({ type: 'error', text: error.message || `Unable to import ${pluralLabel}.` });
     } finally {
       setBusy(false);
     }
@@ -99,21 +108,22 @@ export default function StaffRegistration({ staffMembers, onImport, onUpdate, on
     try {
       const XLSX = await import('xlsx');
       const workbook = XLSX.read(await file.arrayBuffer(), { type: 'array' });
-      const staffSheetName = workbook.SheetNames.find(
-        (name) => name.trim().toLocaleLowerCase() === 'staff',
+      const selectedSheetName = workbook.SheetNames.find((name) =>
+        sheetNames.some((sheetName) => name.trim().toLocaleLowerCase() === sheetName.toLocaleLowerCase()),
       );
-      if (!staffSheetName) {
-        throw new Error('The workbook must contain a worksheet named "Staff".');
+      const worksheetLabel = sheetNames.map((name) => `"${name}"`).join(', ');
+      if (!selectedSheetName) {
+        throw new Error(`The workbook must contain a worksheet named ${worksheetLabel}.`);
       }
 
-      const rows = XLSX.utils.sheet_to_json(workbook.Sheets[staffSheetName], {
+      const rows = XLSX.utils.sheet_to_json(workbook.Sheets[selectedSheetName], {
         header: 1,
         defval: '',
         raw: false,
         blankrows: false,
       });
       if (rows.length < 2) {
-        throw new Error('The Staff worksheet has no staff rows to import.');
+        throw new Error(`The ${selectedSheetName} worksheet has no rows to import.`);
       }
 
       const headers = rows[0].map(normalizeHeader);
@@ -159,13 +169,13 @@ export default function StaffRegistration({ staffMembers, onImport, onUpdate, on
         throw new Error(rowErrors.slice(0, 5).join(' ') + (rowErrors.length > 5 ? ` And ${rowErrors.length - 5} more row errors.` : ''));
       }
       if (members.length === 0) {
-        throw new Error('The Staff worksheet has no staff rows to import.');
+        throw new Error(`The ${selectedSheetName} worksheet has no rows to import.`);
       }
 
       queueOrImport(members);
     } catch (error) {
-      console.error('Unable to import staff roster:', error);
-      setNotice({ type: 'error', text: error.message || 'Unable to import the staff roster.' });
+      console.error(`Unable to import ${pluralLabel}:`, error);
+      setNotice({ type: 'error', text: error.message || `Unable to import ${pluralLabel}.` });
     }
   };
 
@@ -207,10 +217,10 @@ export default function StaffRegistration({ staffMembers, onImport, onUpdate, on
       await onUpdate(editingId, updated);
       setEditingId(null);
       setEditDraft(null);
-      setNotice({ type: 'success', text: 'Staff record updated.' });
+      setNotice({ type: 'success', text: `${singularLabel} record updated.` });
     } catch (error) {
-      console.error('Unable to update staff record:', error);
-      setNotice({ type: 'error', text: error.message || 'Unable to update staff record.' });
+      console.error(`Unable to update ${singularLabel}:`, error);
+      setNotice({ type: 'error', text: error.message || `Unable to update ${singularLabel}.` });
     } finally {
       setActionBusy(false);
     }
@@ -222,10 +232,10 @@ export default function StaffRegistration({ staffMembers, onImport, onUpdate, on
     try {
       await onDelete(idNumber);
       setConfirmDeleteId(null);
-      setNotice({ type: 'success', text: 'Staff record deleted.' });
+      setNotice({ type: 'success', text: `${singularLabel} record deleted.` });
     } catch (error) {
-      console.error('Unable to delete staff record:', error);
-      setNotice({ type: 'error', text: error.message || 'Unable to delete staff record.' });
+      console.error(`Unable to delete ${singularLabel}:`, error);
+      setNotice({ type: 'error', text: error.message || `Unable to delete ${singularLabel}.` });
     } finally {
       setActionBusy(false);
     }
@@ -234,9 +244,9 @@ export default function StaffRegistration({ staffMembers, onImport, onUpdate, on
   return (
     <section className="space-y-5">
       <header>
-        <h2 className="text-lg font-bold text-slate-900">Staff Registration</h2>
+        <h2 className="text-lg font-bold text-slate-900">{pageTitle}</h2>
         <p className="mt-1 text-sm text-slate-500">
-          Import staff from the Excel workbook. Staff records are kept separate from participant registrations.
+          Import {pluralLabel} from Excel. These records are kept separate from participant registrations.
         </p>
       </header>
 
@@ -245,9 +255,9 @@ export default function StaffRegistration({ staffMembers, onImport, onUpdate, on
           <div className="flex items-start gap-3">
             <FileSpreadsheet className="mt-0.5 h-5 w-5 shrink-0 text-emerald-800" />
             <div>
-              <h3 className="font-semibold text-slate-900">Upload staff workbook</h3>
+              <h3 className="font-semibold text-slate-900">Upload {singularLabel} roster</h3>
               <p className="mt-1 text-sm text-slate-500">
-                Use a worksheet named <strong>Staff</strong> with the columns Name, Designation, and ID No.
+                Use a worksheet named <strong>{sheetNames.join(' / ')}</strong> with the columns Name, Designation, and ID No.
                 Existing IDs are updated when the workbook is uploaded again.
               </p>
             </div>
@@ -364,8 +374,8 @@ export default function StaffRegistration({ staffMembers, onImport, onUpdate, on
 
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
         <div className="border-b border-slate-200 px-4 py-3">
-          <h3 className="font-semibold text-slate-900">Registered staff</h3>
-          <p className="mt-0.5 text-sm text-slate-500">{staffMembers.length} staff records</p>
+          <h3 className="font-semibold text-slate-900">Registered {pluralLabel}</h3>
+          <p className="mt-0.5 text-sm text-slate-500">{staffMembers.length} registered</p>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[54rem] text-left text-sm">
@@ -445,7 +455,7 @@ export default function StaffRegistration({ staffMembers, onImport, onUpdate, on
                       <td className="px-4 py-3">
                         {confirmDeleteId === member.idNumber ? (
                           <div className="flex items-center gap-2">
-                            <span className="text-xs text-rose-700">Delete this staff record?</span>
+                            <span className="text-xs text-rose-700">Delete this {singularLabel} record?</span>
                             <button
                               type="button"
                               onClick={() => void deleteMember(member.idNumber)}
@@ -496,7 +506,7 @@ export default function StaffRegistration({ staffMembers, onImport, onUpdate, on
               {staffMembers.length === 0 && (
                 <tr>
                   <td colSpan="4" className="px-4 py-8 text-center text-slate-500">
-                    No staff records yet. Upload the Excel roster to register staff.
+                    No {pluralLabel} yet. Upload the Excel roster to register {pluralLabel}.
                   </td>
                 </tr>
               )}

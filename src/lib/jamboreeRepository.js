@@ -38,6 +38,7 @@ export async function loadJamboreeData(profile) {
     palaroRegistrationsResult,
     palaroRegistrationGroupsResult,
     staffMembersResult,
+    serviceTeamMembersResult,
   ] = await Promise.all([
     client.from('jamboree_settings').select('*').eq('id', 1).single(),
     client.from('fee_rates').select('category, amount'),
@@ -61,6 +62,7 @@ export async function loadJamboreeData(profile) {
     client.from('palaro_registrations').select('*').order('created_at', { ascending: false }),
     client.from('palaro_registration_groups').select('*').order('created_at', { ascending: false }),
     client.from('staff_members').select('id_number, full_name, designation').order('full_name'),
+    client.from('service_team_members').select('id_number, full_name, designation').order('full_name'),
   ]);
 
   const settings = unwrap(settingsResult);
@@ -85,6 +87,7 @@ export async function loadJamboreeData(profile) {
   const palaroRegistrationsRows = unwrap(palaroRegistrationsResult);
   const palaroRegistrationGroupsRows = unwrap(palaroRegistrationGroupsResult);
   const staffMembersRows = unwrap(staffMembersResult);
+  const serviceTeamMembersRows = unwrap(serviceTeamMembersResult);
   const palaroRegistrations = palaroRegistrationsRows.map((registration) => ({
     id: registration.participant_code || registration.id,
     dbId: registration.id,
@@ -158,6 +161,11 @@ export async function loadJamboreeData(profile) {
     palaroRegistrationGroups,
     palaroRegistrations,
     staffMembers: staffMembersRows.map((member) => ({
+      idNumber: member.id_number,
+      fullName: member.full_name,
+      designation: member.designation,
+    })),
+    serviceTeamMembers: serviceTeamMembersRows.map((member) => ({
       idNumber: member.id_number,
       fullName: member.full_name,
       designation: member.designation,
@@ -421,6 +429,39 @@ export async function updateStaffMember(currentIdNumber, { fullName, designation
 export async function deleteStaffMember(idNumber) {
   const client = requireSupabase();
   return unwrap(await client.from('staff_members').delete()
+    .eq('id_number', idNumber)
+    .select('id_number')
+    .single());
+}
+
+export async function saveServiceTeamMembers(members) {
+  const client = requireSupabase();
+  const rows = members.map(({ fullName, designation, idNumber }) => ({
+    id_number: idNumber.trim().toLocaleUpperCase(),
+    full_name: fullName.trim(),
+    designation: designation.trim(),
+    updated_at: new Date().toISOString(),
+  }));
+  return unwrap(await client.from('service_team_members').upsert(rows, { onConflict: 'id_number' }).select(
+    'id_number, full_name, designation',
+  ));
+}
+
+export async function updateServiceTeamMember(currentIdNumber, { fullName, designation, idNumber }) {
+  const client = requireSupabase();
+  return unwrap(await client.from('service_team_members').update({
+    id_number: idNumber.trim().toLocaleUpperCase(),
+    full_name: fullName.trim(),
+    designation: designation.trim(),
+    updated_at: new Date().toISOString(),
+  }).eq('id_number', currentIdNumber).select(
+    'id_number, full_name, designation',
+  ).single());
+}
+
+export async function deleteServiceTeamMember(idNumber) {
+  const client = requireSupabase();
+  return unwrap(await client.from('service_team_members').delete()
     .eq('id_number', idNumber)
     .select('id_number')
     .single());
