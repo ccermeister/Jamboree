@@ -15,18 +15,21 @@ import ContingentEditModal from './components/ContingentEditModal';
 import ExternalFundsManagement from './components/ExternalFundsManagement';
 import FinancialReports from './components/FinancialReports';
 import PalaroRegistration from './components/PalaroRegistration';
+import StaffRegistration from './components/StaffRegistration';
 import {
   archiveRegistrationGroup,
   loadJamboreeData,
   registerPalaroParticipants,
   registerContingent,
   resetJamboreeRecords,
+  saveStaffMembers,
   saveJamboreeStatus,
   saveRegistrationRates,
   savePalaroRates,
   saveTokenCategory,
   updateRegistrationGroup,
   writeAuditLog,
+  searchRegistrationId,
 } from './lib/jamboreeRepository';
 
 const INITIAL_SETTINGS = {
@@ -120,12 +123,17 @@ export default function App() {
   const [displayNameModalOpen, setDisplayNameModalOpen] = useState(false);
   const [displayNameDraft, setDisplayNameDraft] = useState('');
   const [displayNameBusy, setDisplayNameBusy] = useState(false);
+  const [idLookupQuery, setIdLookupQuery] = useState('');
+  const [idLookupResults, setIdLookupResults] = useState(null);
+  const [idLookupMessage, setIdLookupMessage] = useState('');
+  const [idLookupBusy, setIdLookupBusy] = useState(false);
 
   const [settings, setSettings] = useState(INITIAL_SETTINGS);
   const [rates, setRates] = useState(INITIAL_RATES);
   const [rateForm, setRateForm] = useState(INITIAL_RATES);
   const [groups, setGroups] = useState(INITIAL_GROUPS);
   const [participants, setParticipants] = useState(INITIAL_PARTICIPANTS);
+  const [staffMembers, setStaffMembers] = useState([]);
   const [registrationCollections, setRegistrationCollections] = useState(0);
   const [registrationPayments, setRegistrationPayments] = useState([]);
   const [palaroRates, setPalaroRates] = useState(INITIAL_PALARO_RATES);
@@ -194,6 +202,7 @@ export default function App() {
     setRateForm(data.rates);
     setGroups(data.groups);
     setParticipants(data.participants);
+    setStaffMembers(data.staffMembers);
     setRegistrationCollections(data.registrationCollections);
     setRegistrationPayments(data.registrationPayments);
     setPalaroRates({ ...INITIAL_PALARO_RATES, ...data.palaroRates });
@@ -311,6 +320,48 @@ export default function App() {
     } finally {
       setAuthBusy(false);
     }
+  };
+
+  const handleIdLookup = async (event) => {
+    event.preventDefault();
+    const query = idLookupQuery.trim();
+    if (!query) {
+      setIdLookupResults(null);
+      setIdLookupMessage('Enter an ID number to search.');
+      return;
+    }
+
+    setIdLookupBusy(true);
+    setIdLookupResults(null);
+    setIdLookupMessage('');
+    try {
+      setIdLookupResults(await searchRegistrationId(query));
+    } catch (error) {
+      console.error('Unable to search registration ID:', error);
+      setIdLookupMessage(`Unable to search right now: ${error.message}`);
+    } finally {
+      setIdLookupBusy(false);
+    }
+  };
+
+  const handleStaffImport = async (members) => {
+    if (!['System Administrator', 'Registration Personnel'].includes(activeRole)) {
+      throw new Error('Only Registration Personnel or a System Administrator can import staff.');
+    }
+    const savedMembers = await saveStaffMembers(members);
+    setStaffMembers((currentMembers) => {
+      const membersById = new Map(currentMembers.map((member) => [member.idNumber, member]));
+      savedMembers.forEach((member) => {
+        membersById.set(member.id_number, {
+          idNumber: member.id_number,
+          fullName: member.full_name,
+          designation: member.designation,
+        });
+      });
+      return [...membersById.values()].sort((first, second) => first.fullName.localeCompare(second.fullName));
+    });
+    await logAudit('STAFF_ROSTER_IMPORT', `Imported or updated ${savedMembers.length} staff records`);
+    return savedMembers.length;
   };
 
   const handleSignOut = async () => {
@@ -938,17 +989,19 @@ export default function App() {
     setTokenDraft(null);
   };
 
+  const canManageStaff = ['System Administrator', 'Registration Personnel'].includes(activeRole);
   const navItems = [
     { id: 'dashboard', label: 'Executive Dashboard', icon: LayoutDashboard },
     { id: 'registration', label: 'Registrations & Contingents', icon: Users },
     { id: 'palaro', label: 'Kid & Kab Scouts Palaro', icon: Award },
     { id: 'scoutSearch', label: 'Scout Search', icon: Search },
+    { id: 'staff', label: 'Staff Registration', icon: Users },
     { id: 'externalFunds', label: 'External Funds', icon: Landmark },
     { id: 'pricing', label: 'Registration Pricing', icon: Banknote },
     { id: 'advances', label: 'Cash Advances & Liquidations', icon: Banknote },
     { id: 'reports', label: 'Financial Reports', icon: FileBarChart2 },
     { id: 'settings', label: 'Jamboree & Audit Setup', icon: Settings },
-  ];
+  ].filter((item) => item.id !== 'staff' || canManageStaff);
 
   const filteredGroups = groups.filter((group) => {
     const groupParticipants = participants.filter((participant) => participant.groupId === group.id);
@@ -1167,7 +1220,63 @@ export default function App() {
   if (!session) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-100 p-4">
-        <form onSubmit={handleSignIn} className="w-full max-w-md space-y-5 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+        <div className="grid w-full max-w-6xl grid-cols-1 items-center gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(28rem,28rem)] lg:gap-12">
+          <section className="w-full space-y-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+            <div>
+              <div className="text-xs font-bold uppercase tracking-widest text-emerald-800">Registration lookup</div>
+              <h2 className="mt-1 text-xl font-bold text-slate-900">Find a participant or staff member</h2>
+              <p className="mt-2 text-sm text-slate-500">Search using the ID number issued during registration.</p>
+            </div>
+            <form onSubmit={handleIdLookup} className="space-y-3">
+              <label className="block text-sm font-medium text-slate-700">
+                ID Number
+                <input
+                  type="search"
+                  value={idLookupQuery}
+                  onChange={(event) => setIdLookupQuery(event.target.value)}
+                  placeholder="e.g. AGU-001-0001 or BSP-AC-1101001"
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-100"
+                  maxLength={64}
+                />
+              </label>
+              <button
+                type="submit"
+                disabled={idLookupBusy}
+                className="w-full rounded-lg border border-emerald-800 px-4 py-2.5 font-semibold text-emerald-900 hover:bg-emerald-50 disabled:opacity-60"
+              >
+                {idLookupBusy ? 'Searching…' : 'Search ID number'}
+              </button>
+            </form>
+            {idLookupMessage && (
+              <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-800">{idLookupMessage}</p>
+            )}
+            {idLookupResults && (
+              idLookupResults.length > 0 ? (
+                <div className="space-y-3" aria-live="polite">
+                  {idLookupResults.map((result) => (
+                    <article key={`${result.record_type}-${result.id_number}`} className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-4">
+                      <div className="text-xs font-semibold uppercase tracking-wide text-emerald-800">{result.record_type}</div>
+                      <h3 className="mt-1 font-bold text-slate-900">{result.full_name}</h3>
+                      <p className="mt-1 font-mono text-sm text-slate-700">{result.id_number}</p>
+                      {result.record_type === 'Staff' ? (
+                        <p className="mt-2 text-sm text-slate-600">{result.designation}</p>
+                      ) : (
+                        <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1 text-sm">
+                          {result.category && <><dt className="text-slate-500">Section</dt><dd className="text-slate-800">{result.category}</dd></>}
+                        </dl>
+                      )}
+                    </article>
+                  ))}
+                </div>
+              ) : (
+                <p role="status" className="rounded-lg bg-slate-50 p-3 text-sm text-slate-600">
+                  No active participant or staff record was found for that ID number.
+                </p>
+              )
+            )}
+          </section>
+
+          <form onSubmit={handleSignIn} className="w-full space-y-5 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
           <div>
             <div className="text-xs font-bold uppercase tracking-widest text-emerald-800">BSP Agusan Council</div>
             <h1 className="mt-1 text-2xl font-bold text-slate-900">Sign in to Jamboree</h1>
@@ -1203,7 +1312,8 @@ export default function App() {
           >
             {authBusy ? 'Signing in…' : 'Sign in'}
           </button>
-        </form>
+          </form>
+        </div>
       </div>
     );
   }
@@ -1396,6 +1506,9 @@ export default function App() {
         )}
 
         <main className="flex-1 space-y-4 overflow-y-auto p-3 sm:p-4 xl:space-y-6 xl:p-6">
+          {activeTab === 'staff' && canManageStaff && (
+            <StaffRegistration staffMembers={staffMembers} onImport={handleStaffImport} />
+          )}
           {activeTab === 'scoutSearch' && (
             <section className="space-y-5">
               <header>

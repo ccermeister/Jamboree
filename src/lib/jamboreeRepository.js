@@ -37,6 +37,7 @@ export async function loadJamboreeData(profile) {
     palaroRatesResult,
     palaroRegistrationsResult,
     palaroRegistrationGroupsResult,
+    staffMembersResult,
   ] = await Promise.all([
     client.from('jamboree_settings').select('*').eq('id', 1).single(),
     client.from('fee_rates').select('category, amount'),
@@ -59,6 +60,7 @@ export async function loadJamboreeData(profile) {
     client.from('palaro_fee_rates').select('category, amount').order('category'),
     client.from('palaro_registrations').select('*').order('created_at', { ascending: false }),
     client.from('palaro_registration_groups').select('*').order('created_at', { ascending: false }),
+    client.from('staff_members').select('id_number, full_name, designation').order('full_name'),
   ]);
 
   const settings = unwrap(settingsResult);
@@ -82,6 +84,7 @@ export async function loadJamboreeData(profile) {
   const palaroRatesRows = unwrap(palaroRatesResult);
   const palaroRegistrationsRows = unwrap(palaroRegistrationsResult);
   const palaroRegistrationGroupsRows = unwrap(palaroRegistrationGroupsResult);
+  const staffMembersRows = unwrap(staffMembersResult);
   const palaroRegistrations = palaroRegistrationsRows.map((registration) => ({
     id: registration.participant_code || registration.id,
     dbId: registration.id,
@@ -154,6 +157,11 @@ export async function loadJamboreeData(profile) {
     palaroRates: Object.fromEntries(palaroRatesRows.map((rate) => [rate.category, Number(rate.amount)])),
     palaroRegistrationGroups,
     palaroRegistrations,
+    staffMembers: staffMembersRows.map((member) => ({
+      idNumber: member.id_number,
+      fullName: member.full_name,
+      designation: member.designation,
+    })),
     palaroCollections: palaroRegistrationsRows.reduce((sum, registration) => sum + Number(registration.fee_snapshot), 0),
     registrationPayments: [
       ...activePaymentsRows.map((payment) => ({
@@ -376,6 +384,26 @@ export async function registerContingent({ division, district, school, bankRefer
     })),
   });
   return unwrap(result);
+}
+
+export async function searchRegistrationId(idNumber) {
+  const client = requireSupabase();
+  return unwrap(await client.rpc('search_registration_id', {
+    p_id_number: idNumber.trim(),
+  }));
+}
+
+export async function saveStaffMembers(members) {
+  const client = requireSupabase();
+  const rows = members.map(({ fullName, designation, idNumber }) => ({
+    id_number: idNumber.trim().toLocaleUpperCase(),
+    full_name: fullName.trim(),
+    designation: designation.trim(),
+    updated_at: new Date().toISOString(),
+  }));
+  return unwrap(await client.from('staff_members').upsert(rows, { onConflict: 'id_number' }).select(
+    'id_number, full_name, designation',
+  ));
 }
 
 export async function updateRegistrationGroup({
