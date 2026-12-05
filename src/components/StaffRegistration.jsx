@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { Check, FileSpreadsheet, Pencil, Save, Trash2, Upload, X } from 'lucide-react';
+import { Check, FileSpreadsheet, Pencil, Save, Search, Trash2, Upload, X } from 'lucide-react';
 
 const STAFF_HEADERS = ['name', 'designation', 'id no.'];
 
@@ -31,6 +31,15 @@ export default function StaffRegistration({
   const [editDraft, setEditDraft] = useState(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
   const [actionBusy, setActionBusy] = useState(false);
+  const [searchTerm, setSearchTerm] = useState('');
+  const normalizedSearchTerm = searchTerm.trim().toLocaleLowerCase();
+  const filteredMembers = normalizedSearchTerm
+    ? staffMembers.filter((member) => [
+      member.fullName,
+      member.designation,
+      member.idNumber,
+    ].some((value) => String(value ?? '').toLocaleLowerCase().includes(normalizedSearchTerm)))
+    : staffMembers;
 
   const importMembers = async (members) => {
     if (members.length === 0) {
@@ -374,9 +383,26 @@ export default function StaffRegistration({
       </div>
 
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-        <div className="border-b border-slate-200 px-4 py-3">
-          <h3 className="font-semibold text-slate-900">Registered {pluralLabel}</h3>
-          <p className="mt-0.5 text-sm text-slate-500">{staffMembers.length} registered</p>
+        <div className="flex flex-col gap-3 border-b border-slate-200 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h3 className="font-semibold text-slate-900">Registered {pluralLabel}</h3>
+            <p className="mt-0.5 text-sm text-slate-500">
+              {normalizedSearchTerm
+                ? `${filteredMembers.length} of ${staffMembers.length} registered`
+                : `${staffMembers.length} registered`}
+            </p>
+          </div>
+          <label className="relative w-full sm:max-w-sm">
+            <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+            <input
+              type="search"
+              value={searchTerm}
+              onChange={(event) => setSearchTerm(event.target.value)}
+              placeholder="Search by name, designation, or ID number"
+              aria-label={`Search ${pluralLabel} by name, designation, or ID number`}
+              className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-3 text-sm"
+            />
+          </label>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[54rem] text-left text-sm">
@@ -389,7 +415,7 @@ export default function StaffRegistration({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {staffMembers.map((member) => (
+              {filteredMembers.map((member) => (
                 <tr key={member.idNumber}>
                   {editingId === member.idNumber ? (
                     <td colSpan="4" className="px-4 py-3">
@@ -504,10 +530,12 @@ export default function StaffRegistration({
                   )}
                 </tr>
               ))}
-              {staffMembers.length === 0 && (
+              {filteredMembers.length === 0 && (
                 <tr>
                   <td colSpan="4" className="px-4 py-8 text-center text-slate-500">
-                    No {pluralLabel} yet. Upload the Excel roster to register {pluralLabel}.
+                    {staffMembers.length === 0
+                      ? `No ${pluralLabel} yet. Upload the Excel roster to register ${pluralLabel}.`
+                      : `No ${pluralLabel} match your search.`}
                   </td>
                 </tr>
               )}
