@@ -580,43 +580,6 @@ export async function voidExternalFund(fundId, { actorId, reason }) {
   }).eq('id', fundId).eq('status', 'active').select().single());
 }
 
-export async function addExternalFundToCashAvailable(fundId) {
-  const client = requireSupabase();
-  return unwrap(await client.rpc('add_external_fund_to_cash_available', {
-    p_external_fund_id: fundId,
-  }));
-}
-
-export async function createCashAvailableEntry({ amount, source, receivedDate, notes }) {
-  const client = requireSupabase();
-  return unwrap(await client.from('cash_available_entries').insert({
-    amount,
-    source: source.trim(),
-    received_date: receivedDate,
-    notes: notes.trim() || null,
-  }).select().single());
-}
-
-export async function updateCashAvailableEntry(entryId, { amount, source, receivedDate, notes }) {
-  const client = requireSupabase();
-  return unwrap(await client.from('cash_available_entries').update({
-    amount,
-    source: source.trim(),
-    received_date: receivedDate,
-    notes: notes.trim() || null,
-  }).eq('id', entryId).eq('status', 'active').select().single());
-}
-
-export async function voidCashAvailableEntry(entryId, { actorId, reason }) {
-  const client = requireSupabase();
-  return unwrap(await client.from('cash_available_entries').update({
-    status: 'voided',
-    voided_at: new Date().toISOString(),
-    voided_by: actorId,
-    void_reason: reason.trim() || null,
-  }).eq('id', entryId).eq('status', 'active').select().single());
-}
-
 export async function saveJamboreeStatus(status) {
   const client = requireSupabase();
   return unwrap(await client.from('jamboree_settings').update({ status }).eq('id', 1).select().single());

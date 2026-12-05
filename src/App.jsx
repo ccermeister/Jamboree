@@ -541,19 +541,15 @@ export default function App() {
     const totalExternalDonationFunds = activeExternalFunds
       .filter((fund) => fund.fundType === 'Donation Funds')
       .reduce((sum, fund) => sum + fund.amount, 0);
-    const activeCashAvailableEntries = cashAvailableEntries.filter((entry) => entry.status === 'active');
-    const cashSourcesTotal = activeCashAvailableEntries.reduce((sum, entry) => sum + entry.amount, 0);
-    const openingBalance = cashAvailableEntries.find((entry) => entry.isOpeningBalance);
-    const transactionIsAfterOpening = (transaction) =>
-      openingBalance && Date.parse(transaction.createdAt) >= Date.parse(openingBalance.createdAt);
+    const totalJamboreeFund = totalExpected + totalDonations + totalExternalDonationFunds + totalCouncilFunds;
     const verifiedCashAdvanceExpenses = cashAdvanceTransactions
       .filter((transaction) => transaction.type === 'Verified Expense')
       .reduce((sum, transaction) => sum + transaction.amount, 0);
     const releasedCashAdvances = cashAdvanceTransactions
-      .filter((transaction) => transaction.type === 'Cash Advance Release' && transactionIsAfterOpening(transaction))
+      .filter((transaction) => transaction.type === 'Cash Advance Release')
       .reduce((sum, transaction) => sum + transaction.amount, 0);
     const returnedCashAdvances = cashAdvanceTransactions
-      .filter((transaction) => transaction.type === 'Returned Cash' && transactionIsAfterOpening(transaction))
+      .filter((transaction) => transaction.type === 'Returned Cash')
       .reduce((sum, transaction) => sum + transaction.amount, 0);
     const totalUnliquidated = advances
       .filter((advance) => ['Open', 'Ongoing'].includes(advance.status))
@@ -577,17 +573,16 @@ export default function App() {
       totalDonations,
       totalCouncilFunds,
       totalExternalDonationFunds,
-      totalJamboreeFund: totalExpected + totalDonations + totalExternalDonationFunds + totalCouncilFunds,
+      totalJamboreeFund,
       totalCash,
       releasedAdvances,
       releasedCashAdvances,
       returnedCashAdvances,
       totalUnliquidated,
-      cashSourcesTotal,
-      cashAvailable: cashSourcesTotal - releasedCashAdvances + returnedCashAdvances,
+      totalFundsAvailable: totalJamboreeFund - releasedCashAdvances + returnedCashAdvances,
       verifiedCashAdvanceExpenses,
     };
-  }, [participants, palaroRegistrations, registrationCollections, donations, externalFunds, accounts, advances, cashAdvanceTransactions, cashAvailableEntries]);
+  }, [participants, palaroRegistrations, registrationCollections, donations, externalFunds, accounts, advances, cashAdvanceTransactions]);
 
   const pendingAdvanceApprovals = !isLocked && ['Finance Admin', 'System Administrator'].includes(activeRole)
     ? advances.filter((advance) => advance.status === 'Pending').length
@@ -1092,7 +1087,7 @@ export default function App() {
     { id: 'scoutSearch', label: 'Scout Search', icon: Search },
     { id: 'staff', label: 'Staff Registration', icon: Users },
     { id: 'serviceTeam', label: 'Service Team Registration', icon: Users },
-    { id: 'cashAvailable', label: 'Cash Available', icon: Banknote },
+    { id: 'cashAvailable', label: 'Total Funds Available', icon: Banknote },
     { id: 'externalFunds', label: 'External Funds', icon: Landmark },
     { id: 'pricing', label: 'Registration Pricing', icon: Banknote },
     { id: 'advances', label: 'Cash Advances & Liquidations', icon: Banknote },
@@ -1851,11 +1846,12 @@ export default function App() {
                   <div className="text-xs text-slate-500 mt-1">All Palaro registrants, including leaders</div>
                 </div>
                 <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-                  <div className="text-xs font-semibold text-slate-500 uppercase">Cash Available</div>
-                  <div className="text-2xl font-bold text-emerald-800 mt-1">{formatPHP(metrics.cashAvailable)}</div>
+                  <div className="text-xs font-semibold text-slate-500 uppercase">Total Funds Available for Jamboree Operations</div>
+                  <div className="text-2xl font-bold text-emerald-800 mt-1">{formatPHP(metrics.totalFundsAvailable)}</div>
                   <div className="mt-2 space-y-1 text-xs text-slate-600">
-                    <div className="flex justify-between gap-2"><span>Cash Sources Entered</span><span className="font-mono">{formatPHP(metrics.cashSourcesTotal)}</span></div>
+                    <div className="flex justify-between gap-2"><span>Total Jamboree Fund</span><span className="font-mono">{formatPHP(metrics.totalJamboreeFund)}</span></div>
                     <div className="flex justify-between gap-2 border-t border-slate-100 pt-1"><span>Cash Advances Released (net of returns)</span><span className="font-mono">{metrics.releasedCashAdvances >= metrics.returnedCashAdvances ? '−' : '+'}{formatPHP(Math.abs(metrics.releasedCashAdvances - metrics.returnedCashAdvances))}</span></div>
+                    <div className="text-slate-500">Liquidation expenses are included in releases.</div>
                   </div>
                 </div>
                 <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
@@ -2479,7 +2475,6 @@ export default function App() {
           {activeTab === 'externalFunds' && (
             <ExternalFundsManagement
               externalFunds={externalFunds}
-              cashAvailableEntries={cashAvailableEntries}
               activeRole={activeRole}
               profile={profile}
               onRefresh={refreshWorkspace}
@@ -2491,16 +2486,11 @@ export default function App() {
           {activeTab === 'cashAvailable' && (
             <CashAvailableManagement
               entries={cashAvailableEntries}
-              cashAvailable={metrics.cashAvailable}
-              cashSourcesTotal={metrics.cashSourcesTotal}
+              totalJamboreeFund={metrics.totalJamboreeFund}
+              totalFundsAvailable={metrics.totalFundsAvailable}
               releasedCashAdvances={metrics.releasedCashAdvances}
               returnedCashAdvances={metrics.returnedCashAdvances}
-              activeRole={activeRole}
-              profile={profile}
-              isLocked={isLocked}
-              onRefresh={refreshWorkspace}
-              onAudit={logAudit}
-              notify={notify}
+              verifiedCashAdvanceExpenses={metrics.verifiedCashAdvanceExpenses}
             />
           )}
 
@@ -2603,7 +2593,7 @@ export default function App() {
               transactions={cashAdvanceTransactions}
               reimbursements={cashAdvanceReimbursements}
               history={cashAdvanceHistory}
-              totalFundsAvailable={metrics.cashAvailable}
+              totalFundsAvailable={metrics.totalFundsAvailable}
               totalUnliquidated={metrics.totalUnliquidated}
               profile={profile}
               activeRole={activeRole}

@@ -440,7 +440,7 @@ export default function CashAdvanceManagement({
           <div>
             <h2 className="font-bold text-slate-800">Cash Advance & Liquidation Management</h2>
             <p className="mt-1 text-xs text-slate-500">
-              Approval does not deduct funds. Releases reduce total available funds immediately; returned cash is added back. Unliquidated advances are shown separately.
+              Available funds come from the Total Jamboree Fund. Releases reduce funds immediately, returned cash is added back, and verified liquidation expenses are included in releases rather than deducted twice.
             </p>
           </div>
           <div className="flex flex-wrap gap-3">

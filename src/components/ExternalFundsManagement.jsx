@@ -27,7 +27,6 @@ function emptyForm() {
 
 export default function ExternalFundsManagement({
   externalFunds,
-  cashAvailableEntries,
   activeRole,
   profile,
   onRefresh,
@@ -44,12 +43,6 @@ export default function ExternalFundsManagement({
 
   const canCreate = ['System Administrator', 'Finance Admin', 'Collection Personnel'].includes(activeRole);
   const canManage = ['System Administrator', 'Finance Admin'].includes(activeRole);
-  const activeCashAvailableFundIds = useMemo(
-    () => new Set(cashAvailableEntries
-      .filter((entry) => entry.status === 'active' && entry.externalFundId)
-      .map((entry) => entry.externalFundId)),
-    [cashAvailableEntries],
-  );
 
   const totals = useMemo(() => externalFunds
     .filter((fund) => fund.status === 'active')
@@ -241,7 +234,6 @@ export default function ExternalFundsManagement({
             </thead>
             <tbody className="divide-y divide-slate-100">
               {filteredFunds.map((fund) => {
-                const isAddedToCashAvailable = activeCashAvailableFundIds.has(fund.id);
                 return (
                   <tr key={fund.id} className={fund.status === 'voided' ? 'bg-slate-50 text-slate-500' : ''}>
                   <td className="whitespace-nowrap px-4 py-3">{fund.dateReceived}</td>
@@ -266,7 +258,7 @@ export default function ExternalFundsManagement({
                     {fund.status === 'active' ? (
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-xs text-emerald-700">Included in Total Jamboree Fund</span>
-                        {canManage && !isAddedToCashAvailable && (
+                        {canManage && (
                           <>
                             <button
                               type="button"
