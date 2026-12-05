@@ -2,7 +2,6 @@ import React, { useMemo, useState } from 'react';
 import { Ban, Landmark, Pencil, Plus, Search, X } from 'lucide-react';
 import { formatPHP } from '../lib/utils';
 import {
-  addExternalFundToCashAvailable,
   createExternalFund,
   updateExternalFund,
   voidExternalFund,
@@ -31,7 +30,6 @@ export default function ExternalFundsManagement({
   cashAvailableEntries,
   activeRole,
   profile,
-  isLocked,
   onRefresh,
   onAudit,
   notify,
@@ -43,7 +41,6 @@ export default function ExternalFundsManagement({
   const [formOpen, setFormOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [voidingFundId, setVoidingFundId] = useState('');
-  const [addingFundId, setAddingFundId] = useState('');
 
   const canCreate = ['System Administrator', 'Finance Admin', 'Collection Personnel'].includes(activeRole);
   const canManage = ['System Administrator', 'Finance Admin'].includes(activeRole);
@@ -167,49 +164,12 @@ export default function ExternalFundsManagement({
     }
   };
 
-  const handleAddToCashAvailable = async (fund) => {
-    if (!canCreate || isLocked || fund.status !== 'active' || addingFundId) return;
-    if (!window.confirm(`Add ${formatPHP(fund.amount)} from ${fund.sourceReference} to Cash Available?`)) {
-      return;
-    }
-
-    setAddingFundId(fund.id);
-    try {
-      await addExternalFundToCashAvailable(fund.id);
-      let auditError = null;
-      try {
-        await onAudit(
-          'ADD_EXTERNAL_FUND_TO_CASH_AVAILABLE',
-          `Added ${fund.fundType} of ${formatPHP(fund.amount)} from ${fund.sourceReference} to Cash Available`,
-        );
-      } catch (error) {
-        auditError = error;
-        console.error('External fund was added to Cash Available, but audit logging failed:', error);
-      }
-      try {
-        await onRefresh();
-      } catch (error) {
-        console.error('External fund was added to Cash Available, but workspace refresh failed:', error);
-        return notify(`External fund ${fund.id} was added to Cash Available, but the workspace could not refresh: ${error.message}`, 'error');
-      }
-      if (auditError) {
-        return notify(`External fund was added to Cash Available, but audit logging failed: ${auditError.message}`, 'error');
-      }
-      notify('External fund added to Cash Available.');
-    } catch (error) {
-      console.error('Unable to add external fund to Cash Available:', error);
-      notify(`External fund was not added to Cash Available: ${error.message}`, 'error');
-    } finally {
-      setAddingFundId('');
-    }
-  };
-
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h2 className="text-xl font-bold text-slate-900">External Funds</h2>
-          <p className="mt-1 text-sm text-slate-500">Track Council and donation funding separately from registration collections.</p>
+          <p className="mt-1 text-sm text-slate-500">Track Council and donation funding separately; active entries are included in Total Jamboree Fund.</p>
         </div>
         {canCreate && (
           <button
@@ -303,16 +263,15 @@ export default function ExternalFundsManagement({
                     </span>
                   </td>
                   <td className="px-4 py-3">
-                    {isAddedToCashAvailable ? (
-                      <span className="text-xs text-emerald-700">Added to Cash Available</span>
-                    ) : fund.status === 'active' && (canManage || canCreate) ? (
+                    {fund.status === 'active' ? (
                       <div className="flex flex-wrap items-center gap-2">
-                        {canManage && (
+                        <span className="text-xs text-emerald-700">Included in Total Jamboree Fund</span>
+                        {canManage && !isAddedToCashAvailable && (
                           <>
                             <button
                               type="button"
                               onClick={() => openEditForm(fund)}
-                              disabled={Boolean(voidingFundId) || Boolean(addingFundId)}
+                              disabled={Boolean(voidingFundId)}
                               className="inline-flex items-center gap-1 rounded border border-emerald-300 px-2 py-1 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 disabled:opacity-50"
                             >
                               <Pencil className="h-3 w-3" /> Edit
@@ -320,23 +279,12 @@ export default function ExternalFundsManagement({
                             <button
                               type="button"
                               onClick={() => handleVoid(fund)}
-                              disabled={Boolean(voidingFundId) || Boolean(addingFundId)}
+                              disabled={Boolean(voidingFundId)}
                               className="inline-flex items-center gap-1 rounded border border-rose-300 px-2 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50"
                             >
                               <Ban className="h-3 w-3" /> Void
                             </button>
                           </>
-                        )}
-                        {canCreate && (
-                          <button
-                            type="button"
-                            onClick={() => handleAddToCashAvailable(fund)}
-                            disabled={isLocked || Boolean(addingFundId) || Boolean(voidingFundId)}
-                            className="inline-flex items-center gap-1 rounded border border-emerald-300 px-2 py-1 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-50"
-                          >
-                            <Plus className="h-3 w-3" />
-                            {addingFundId === fund.id ? 'Adding…' : 'Add to Cash Available'}
-                          </button>
                         )}
                       </div>
                     ) : (

@@ -577,6 +577,7 @@ export default function App() {
       totalDonations,
       totalCouncilFunds,
       totalExternalDonationFunds,
+      totalJamboreeFund: totalExpected + totalDonations + totalExternalDonationFunds + totalCouncilFunds,
       totalCash,
       releasedAdvances,
       releasedCashAdvances,
@@ -1822,13 +1823,22 @@ export default function App() {
                  </div>
                 </div>
                 <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-                 <div className="text-xs font-semibold text-slate-500 uppercase">Total Jamboree Fund</div>
+                 <div className="text-xs font-semibold text-slate-500 uppercase">Total Registration Amount</div>
                  <div className="text-2xl font-bold text-emerald-800 mt-1">{formatPHP(metrics.totalExpected)}</div>
                  <div className="text-xs text-slate-500 mt-1">
                    {metrics.outstanding === 0
                      ? `Fully paid · Collected: ${formatPHP(metrics.totalCollected)}`
                      : `Collected: ${formatPHP(metrics.totalCollected)} · Receivable: ${formatPHP(metrics.outstanding)}`}
                  </div>
+                </div>
+                <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+                  <div className="text-xs font-semibold text-slate-500 uppercase">Total Jamboree Fund</div>
+                  <div className="text-2xl font-bold text-emerald-800 mt-1">{formatPHP(metrics.totalJamboreeFund)}</div>
+                  <div className="mt-2 space-y-1 text-xs text-slate-600">
+                    <div className="flex justify-between gap-2"><span>Registration Amount</span><span className="font-mono">{formatPHP(metrics.totalExpected)}</span></div>
+                    <div className="flex justify-between gap-2"><span>Donations</span><span className="font-mono">{formatPHP(metrics.totalDonations + metrics.totalExternalDonationFunds)}</span></div>
+                    <div className="flex justify-between gap-2"><span>Council Funds</span><span className="font-mono">{formatPHP(metrics.totalCouncilFunds)}</span></div>
+                  </div>
                 </div>
                 <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
                   <div className="text-xs font-semibold text-slate-500 uppercase">Kid &amp; Kab Palaro Scouts</div>
@@ -2472,7 +2482,6 @@ export default function App() {
               cashAvailableEntries={cashAvailableEntries}
               activeRole={activeRole}
               profile={profile}
-              isLocked={isLocked}
               onRefresh={refreshWorkspace}
               onAudit={logAudit}
               notify={notify}
