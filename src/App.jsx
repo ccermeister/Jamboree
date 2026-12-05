@@ -560,10 +560,17 @@ export default function App() {
       .reduce((sum, advance) => sum + advance.amount, 0);
     const totalScouts = participants.filter((participant) => participant.category !== 'Unit Leader').length;
     const totalLeaders = participants.length - totalScouts;
+    const palaroScoutCount = palaroRegistrations
+      .filter((participant) => ['Kid Scouts', 'Kab Scouts'].includes(participant.category))
+      .length;
+    const palaroRegistrationAmount = palaroRegistrations
+      .reduce((sum, participant) => sum + participant.fee, 0);
     return {
       totalParticipants: participants.length,
       totalScouts,
       totalLeaders,
+      palaroScoutCount,
+      palaroRegistrationAmount,
       totalExpected,
       totalCollected,
       outstanding,
@@ -579,7 +586,7 @@ export default function App() {
       cashAvailable: cashSourcesTotal - releasedCashAdvances + returnedCashAdvances,
       verifiedCashAdvanceExpenses,
     };
-  }, [participants, registrationCollections, donations, externalFunds, accounts, advances, cashAdvanceTransactions, cashAvailableEntries]);
+  }, [participants, palaroRegistrations, registrationCollections, donations, externalFunds, accounts, advances, cashAdvanceTransactions, cashAvailableEntries]);
 
   const pendingAdvanceApprovals = !isLocked && ['Finance Admin', 'System Administrator'].includes(activeRole)
     ? advances.filter((advance) => advance.status === 'Pending').length
@@ -1751,7 +1758,7 @@ export default function App() {
           {/* DASHBOARD */}
           {activeTab === 'dashboard' && (
             <div className="space-y-6">
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
                  <div className="text-xs font-semibold text-slate-500 uppercase">Registered Scouts</div>
                  <div className="text-2xl font-bold text-slate-900 mt-1">{metrics.totalScouts} Scouts</div>
@@ -1767,6 +1774,16 @@ export default function App() {
                      ? `Fully paid · Collected: ${formatPHP(metrics.totalCollected)}`
                      : `Collected: ${formatPHP(metrics.totalCollected)} · Receivable: ${formatPHP(metrics.outstanding)}`}
                  </div>
+                </div>
+                <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+                  <div className="text-xs font-semibold text-slate-500 uppercase">Kid &amp; Kab Palaro Scouts</div>
+                  <div className="text-2xl font-bold text-slate-900 mt-1">{metrics.palaroScoutCount} Scouts</div>
+                  <div className="text-xs text-slate-500 mt-1">Kid Scouts and Kab Scouts registered</div>
+                </div>
+                <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+                  <div className="text-xs font-semibold text-slate-500 uppercase">Kid &amp; Kab Palaro Registration Amount</div>
+                  <div className="text-2xl font-bold text-emerald-800 mt-1">{formatPHP(metrics.palaroRegistrationAmount)}</div>
+                  <div className="text-xs text-slate-500 mt-1">All Palaro registrants, including leaders</div>
                 </div>
                 <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
                   <div className="text-xs font-semibold text-slate-500 uppercase">Cash Available</div>
@@ -2397,8 +2414,10 @@ export default function App() {
           {activeTab === 'externalFunds' && (
             <ExternalFundsManagement
               externalFunds={externalFunds}
+              cashAvailableEntries={cashAvailableEntries}
               activeRole={activeRole}
               profile={profile}
+              isLocked={isLocked}
               onRefresh={refreshWorkspace}
               onAudit={logAudit}
               notify={notify}

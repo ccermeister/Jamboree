@@ -262,6 +262,7 @@ export async function loadJamboreeData(profile) {
       source: entry.source,
       receivedDate: entry.received_date,
       isOpeningBalance: entry.is_opening_balance,
+      externalFundId: entry.external_fund_id || '',
       notes: entry.notes || '',
       status: entry.status,
       voidedBy: entry.voided_by,
@@ -577,6 +578,13 @@ export async function voidExternalFund(fundId, { actorId, reason }) {
     voided_by: actorId,
     void_reason: reason.trim() || null,
   }).eq('id', fundId).eq('status', 'active').select().single());
+}
+
+export async function addExternalFundToCashAvailable(fundId) {
+  const client = requireSupabase();
+  return unwrap(await client.rpc('add_external_fund_to_cash_available', {
+    p_external_fund_id: fundId,
+  }));
 }
 
 export async function createCashAvailableEntry({ amount, source, receivedDate, notes }) {
