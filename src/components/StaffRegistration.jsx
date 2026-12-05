@@ -20,6 +20,7 @@ export default function StaffRegistration({
   singularLabel = 'staff member',
   pluralLabel = 'staff members',
   sheetNames = ['Staff'],
+  sheetDisplayName,
 }) {
   const fileInput = useRef(null);
   const [busy, setBusy] = useState(false);
@@ -257,7 +258,7 @@ export default function StaffRegistration({
             <div>
               <h3 className="font-semibold text-slate-900">Upload {singularLabel} roster</h3>
               <p className="mt-1 text-sm text-slate-500">
-                Use a worksheet named <strong>{sheetNames.join(' / ')}</strong> with the columns Name, Designation, and ID No.
+                Use a worksheet named <strong>{sheetDisplayName || sheetNames.join(' / ')}</strong> with the columns Name, Designation, and ID No.
                 Existing IDs are updated when the workbook is uploaded again.
               </p>
             </div>

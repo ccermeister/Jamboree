@@ -16,6 +16,7 @@ import ExternalFundsManagement from './components/ExternalFundsManagement';
 import FinancialReports from './components/FinancialReports';
 import PalaroRegistration from './components/PalaroRegistration';
 import StaffRegistration from './components/StaffRegistration';
+import CashAvailableManagement from './components/CashAvailableManagement';
 import {
   archiveRegistrationGroup,
   deleteStaffMember,
@@ -149,6 +150,7 @@ export default function App() {
   const [palaroRegistrationBusy, setPalaroRegistrationBusy] = useState(false);
   const [palaroRatesBusy, setPalaroRatesBusy] = useState(false);
   const [externalFunds, setExternalFunds] = useState([]);
+  const [cashAvailableEntries, setCashAvailableEntries] = useState([]);
   const [participantHistory, setParticipantHistory] = useState([]);
   const [nextGroupNumber, setNextGroupNumber] = useState(1);
   const [crvs, setCrvs] = useState(INITIAL_CRVS);
@@ -217,6 +219,7 @@ export default function App() {
     setPalaroRegistrationGroups(data.palaroRegistrationGroups);
     setPalaroCollections(data.palaroCollections);
     setExternalFunds(data.externalFunds);
+    setCashAvailableEntries(data.cashAvailableEntries);
     setParticipantHistory(data.participantHistory);
     setNextGroupNumber(data.nextGroupNumber);
     setCrvs(data.crvs);
@@ -538,14 +541,19 @@ export default function App() {
     const totalExternalDonationFunds = activeExternalFunds
       .filter((fund) => fund.fundType === 'Donation Funds')
       .reduce((sum, fund) => sum + fund.amount, 0);
+    const activeCashAvailableEntries = cashAvailableEntries.filter((entry) => entry.status === 'active');
+    const cashSourcesTotal = activeCashAvailableEntries.reduce((sum, entry) => sum + entry.amount, 0);
+    const openingBalance = cashAvailableEntries.find((entry) => entry.isOpeningBalance);
+    const transactionIsAfterOpening = (transaction) =>
+      openingBalance && Date.parse(transaction.createdAt) >= Date.parse(openingBalance.createdAt);
     const verifiedCashAdvanceExpenses = cashAdvanceTransactions
       .filter((transaction) => transaction.type === 'Verified Expense')
       .reduce((sum, transaction) => sum + transaction.amount, 0);
     const releasedCashAdvances = cashAdvanceTransactions
-      .filter((transaction) => transaction.type === 'Cash Advance Release')
+      .filter((transaction) => transaction.type === 'Cash Advance Release' && transactionIsAfterOpening(transaction))
       .reduce((sum, transaction) => sum + transaction.amount, 0);
     const returnedCashAdvances = cashAdvanceTransactions
-      .filter((transaction) => transaction.type === 'Returned Cash')
+      .filter((transaction) => transaction.type === 'Returned Cash' && transactionIsAfterOpening(transaction))
       .reduce((sum, transaction) => sum + transaction.amount, 0);
     const totalUnliquidated = advances
       .filter((advance) => ['Open', 'Ongoing'].includes(advance.status))
@@ -567,11 +575,11 @@ export default function App() {
       releasedCashAdvances,
       returnedCashAdvances,
       totalUnliquidated,
-      cashAvailable: totalCollected + palaroCollections + totalCouncilFunds + totalExternalDonationFunds - releasedCashAdvances + returnedCashAdvances,
-      palaroCollections,
+      cashSourcesTotal,
+      cashAvailable: cashSourcesTotal - releasedCashAdvances + returnedCashAdvances,
       verifiedCashAdvanceExpenses,
     };
-  }, [participants, registrationCollections, palaroCollections, donations, externalFunds, accounts, advances, cashAdvanceTransactions]);
+  }, [participants, registrationCollections, donations, externalFunds, accounts, advances, cashAdvanceTransactions, cashAvailableEntries]);
 
   const pendingAdvanceApprovals = !isLocked && ['Finance Admin', 'System Administrator'].includes(activeRole)
     ? advances.filter((advance) => advance.status === 'Pending').length
@@ -1076,6 +1084,7 @@ export default function App() {
     { id: 'scoutSearch', label: 'Scout Search', icon: Search },
     { id: 'staff', label: 'Staff Registration', icon: Users },
     { id: 'serviceTeam', label: 'Service Team Registration', icon: Users },
+    { id: 'cashAvailable', label: 'Cash Available', icon: Banknote },
     { id: 'externalFunds', label: 'External Funds', icon: Landmark },
     { id: 'pricing', label: 'Registration Pricing', icon: Banknote },
     { id: 'advances', label: 'Cash Advances & Liquidations', icon: Banknote },
@@ -1605,6 +1614,7 @@ export default function App() {
               singularLabel="service team member"
               pluralLabel="service team members"
               sheetNames={['Service Team', 'Support Staff', 'Support Staf']}
+              sheetDisplayName="Service Team"
             />
           )}
           {activeTab === 'scoutSearch' && (
@@ -1762,11 +1772,8 @@ export default function App() {
                   <div className="text-xs font-semibold text-slate-500 uppercase">Cash Available</div>
                   <div className="text-2xl font-bold text-emerald-800 mt-1">{formatPHP(metrics.cashAvailable)}</div>
                   <div className="mt-2 space-y-1 text-xs text-slate-600">
-                    <div className="flex justify-between gap-2"><span>Jamboree Registration</span><span className="font-mono">{formatPHP(metrics.totalCollected)}</span></div>
-                    <div className="flex justify-between gap-2"><span>Kid and Kab Scouts Palaro</span><span className="font-mono">{formatPHP(metrics.palaroCollections)}</span></div>
-                    <div className="flex justify-between gap-2"><span>Council Funds</span><span className="font-mono">{formatPHP(metrics.totalCouncilFunds)}</span></div>
-                    <div className="flex justify-between gap-2"><span>Donation Funds</span><span className="font-mono">{formatPHP(metrics.totalExternalDonationFunds)}</span></div>
-                    <div className="flex justify-between gap-2 border-t border-slate-100 pt-1"><span>Cash Advances Released (net of returns)</span><span className="font-mono">−{formatPHP(metrics.releasedCashAdvances - metrics.returnedCashAdvances)}</span></div>
+                    <div className="flex justify-between gap-2"><span>Cash Sources Entered</span><span className="font-mono">{formatPHP(metrics.cashSourcesTotal)}</span></div>
+                    <div className="flex justify-between gap-2 border-t border-slate-100 pt-1"><span>Cash Advances Released (net of returns)</span><span className="font-mono">{metrics.releasedCashAdvances >= metrics.returnedCashAdvances ? '−' : '+'}{formatPHP(Math.abs(metrics.releasedCashAdvances - metrics.returnedCashAdvances))}</span></div>
                   </div>
                 </div>
                 <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
@@ -2392,6 +2399,22 @@ export default function App() {
               externalFunds={externalFunds}
               activeRole={activeRole}
               profile={profile}
+              onRefresh={refreshWorkspace}
+              onAudit={logAudit}
+              notify={notify}
+            />
+          )}
+
+          {activeTab === 'cashAvailable' && (
+            <CashAvailableManagement
+              entries={cashAvailableEntries}
+              cashAvailable={metrics.cashAvailable}
+              cashSourcesTotal={metrics.cashSourcesTotal}
+              releasedCashAdvances={metrics.releasedCashAdvances}
+              returnedCashAdvances={metrics.returnedCashAdvances}
+              activeRole={activeRole}
+              profile={profile}
+              isLocked={isLocked}
               onRefresh={refreshWorkspace}
               onAudit={logAudit}
               notify={notify}

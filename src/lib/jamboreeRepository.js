@@ -24,6 +24,7 @@ export async function loadJamboreeData(profile) {
     crvsResult,
     donationsResult,
     externalFundsResult,
+    cashAvailableEntriesResult,
     tokensResult,
     issuancesResult,
     accountsResult,
@@ -48,6 +49,7 @@ export async function loadJamboreeData(profile) {
     client.from('crv_vouchers').select('*').order('created_at', { ascending: false }),
     client.from('donations').select('*').order('created_at', { ascending: false }),
     client.from('external_funds').select('*').order('date_received', { ascending: false }),
+    client.from('cash_available_entries').select('*').order('received_date', { ascending: false }),
     client.from('token_categories').select('*').order('created_at', { ascending: true }),
     client.from('token_issuances').select('token_category_id, quantity_issued'),
     client.from('cash_accounts').select('*').order('account_name', { ascending: true }),
@@ -73,6 +75,7 @@ export async function loadJamboreeData(profile) {
   const crvsRows = unwrap(crvsResult);
   const donationsRows = unwrap(donationsResult);
   const externalFundsRows = unwrap(externalFundsResult);
+  const cashAvailableEntriesRows = unwrap(cashAvailableEntriesResult);
   const tokensRows = unwrap(tokensResult);
   const issuancesRows = unwrap(issuancesResult);
   const accountsRows = unwrap(accountsResult);
@@ -252,6 +255,20 @@ export async function loadJamboreeData(profile) {
       voidedBy: fund.voided_by,
       voidedAt: fund.voided_at,
       voidReason: fund.void_reason || '',
+    })),
+    cashAvailableEntries: cashAvailableEntriesRows.map((entry) => ({
+      id: entry.id,
+      amount: Number(entry.amount),
+      source: entry.source,
+      receivedDate: entry.received_date,
+      isOpeningBalance: entry.is_opening_balance,
+      notes: entry.notes || '',
+      status: entry.status,
+      voidedBy: entry.voided_by,
+      voidedAt: entry.voided_at,
+      voidReason: entry.void_reason || '',
+      createdBy: entry.created_by,
+      createdAt: entry.created_at,
     })),
     tokens: tokensRows.map((token) => ({
       id: token.id,
@@ -560,6 +577,36 @@ export async function voidExternalFund(fundId, { actorId, reason }) {
     voided_by: actorId,
     void_reason: reason.trim() || null,
   }).eq('id', fundId).eq('status', 'active').select().single());
+}
+
+export async function createCashAvailableEntry({ amount, source, receivedDate, notes }) {
+  const client = requireSupabase();
+  return unwrap(await client.from('cash_available_entries').insert({
+    amount,
+    source: source.trim(),
+    received_date: receivedDate,
+    notes: notes.trim() || null,
+  }).select().single());
+}
+
+export async function updateCashAvailableEntry(entryId, { amount, source, receivedDate, notes }) {
+  const client = requireSupabase();
+  return unwrap(await client.from('cash_available_entries').update({
+    amount,
+    source: source.trim(),
+    received_date: receivedDate,
+    notes: notes.trim() || null,
+  }).eq('id', entryId).eq('status', 'active').select().single());
+}
+
+export async function voidCashAvailableEntry(entryId, { actorId, reason }) {
+  const client = requireSupabase();
+  return unwrap(await client.from('cash_available_entries').update({
+    status: 'voided',
+    voided_at: new Date().toISOString(),
+    voided_by: actorId,
+    void_reason: reason.trim() || null,
+  }).eq('id', entryId).eq('status', 'active').select().single());
 }
 
 export async function saveJamboreeStatus(status) {
