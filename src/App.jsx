@@ -1822,7 +1822,7 @@ export default function App() {
                  </div>
                 </div>
                 <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-                 <div className="text-xs font-semibold text-slate-500 uppercase">Total Registration Amount</div>
+                 <div className="text-xs font-semibold text-slate-500 uppercase">Total Jamboree Fund</div>
                  <div className="text-2xl font-bold text-emerald-800 mt-1">{formatPHP(metrics.totalExpected)}</div>
                  <div className="text-xs text-slate-500 mt-1">
                    {metrics.outstanding === 0
