@@ -406,6 +406,26 @@ export async function saveStaffMembers(members) {
   ));
 }
 
+export async function updateStaffMember(currentIdNumber, { fullName, designation, idNumber }) {
+  const client = requireSupabase();
+  return unwrap(await client.from('staff_members').update({
+    id_number: idNumber.trim().toLocaleUpperCase(),
+    full_name: fullName.trim(),
+    designation: designation.trim(),
+    updated_at: new Date().toISOString(),
+  }).eq('id_number', currentIdNumber).select(
+    'id_number, full_name, designation',
+  ).single());
+}
+
+export async function deleteStaffMember(idNumber) {
+  const client = requireSupabase();
+  return unwrap(await client.from('staff_members').delete()
+    .eq('id_number', idNumber)
+    .select('id_number')
+    .single());
+}
+
 export async function updateRegistrationGroup({
   groupId, division, district, school, bankReference, participants,
 }) {

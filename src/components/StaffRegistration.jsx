@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { FileSpreadsheet, Upload } from 'lucide-react';
+import { Check, FileSpreadsheet, Pencil, Save, Trash2, Upload, X } from 'lucide-react';
 
 const STAFF_HEADERS = ['name', 'designation', 'id no.'];
 
@@ -7,15 +7,93 @@ function normalizeHeader(value) {
   return String(value ?? '').trim().toLocaleLowerCase().replace(/\s+/g, ' ');
 }
 
-export default function StaffRegistration({ staffMembers, onImport }) {
+function normalizeName(value) {
+  return String(value ?? '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase();
+}
+
+export default function StaffRegistration({ staffMembers, onImport, onUpdate, onDelete }) {
   const fileInput = useRef(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState(null);
+  const [pendingImport, setPendingImport] = useState(null);
+  const [keptDuplicateIds, setKeptDuplicateIds] = useState(new Set());
+  const [editingId, setEditingId] = useState(null);
+  const [editDraft, setEditDraft] = useState(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+  const [actionBusy, setActionBusy] = useState(false);
+
+  const importMembers = async (members) => {
+    if (members.length === 0) {
+      setPendingImport(null);
+      setNotice({ type: 'success', text: 'No records were imported.' });
+      return;
+    }
+
+    setBusy(true);
+    setNotice(null);
+    try {
+      const importedCount = await onImport(members);
+      setPendingImport(null);
+      setKeptDuplicateIds(new Set());
+      setNotice({
+        type: 'success',
+        text: `${importedCount} staff record${importedCount === 1 ? '' : 's'} imported or updated. Staff are stored separately from participants.`,
+      });
+    } catch (error) {
+      console.error('Unable to import staff roster:', error);
+      setNotice({ type: 'error', text: error.message || 'Unable to import the staff roster.' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const queueOrImport = (members) => {
+    const existingByName = new Map();
+    staffMembers.forEach((member) => {
+      const key = normalizeName(member.fullName);
+      if (!existingByName.has(key)) existingByName.set(key, []);
+      existingByName.get(key).push(member);
+    });
+
+    const firstUploadByName = new Map();
+    const duplicates = [];
+    members.forEach((member) => {
+      const key = normalizeName(member.fullName);
+      const existingMatches = (existingByName.get(key) || [])
+        .filter((existing) => existing.idNumber !== member.idNumber);
+      const uploadedMatch = firstUploadByName.get(key);
+      if (existingMatches.length > 0 || uploadedMatch) {
+        const reasons = [];
+        if (existingMatches.length > 0) {
+          reasons.push(`Already registered as ${existingMatches.map((match) => `${match.fullName} (${match.idNumber})`).join(', ')}`);
+        }
+        if (uploadedMatch) {
+          reasons.push(`Also appears in this file as ${uploadedMatch.fullName} (${uploadedMatch.idNumber})`);
+        }
+        duplicates.push({ idNumber: member.idNumber, fullName: member.fullName, reasons });
+      }
+      if (!uploadedMatch) firstUploadByName.set(key, member);
+    });
+
+    if (duplicates.length === 0) {
+      void importMembers(members);
+      return;
+    }
+
+    setPendingImport({ members, duplicates });
+    setKeptDuplicateIds(new Set());
+    setNotice({
+      type: 'warning',
+      text: `${duplicates.length} uploaded row${duplicates.length === 1 ? ' has' : 's have'} a name that already exists. Choose which flagged rows to keep before importing.`,
+    });
+  };
 
   const handleFile = async (event) => {
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
+    setPendingImport(null);
+    setKeptDuplicateIds(new Set());
     setNotice(null);
 
     try {
@@ -84,17 +162,72 @@ export default function StaffRegistration({ staffMembers, onImport }) {
         throw new Error('The Staff worksheet has no staff rows to import.');
       }
 
-      setBusy(true);
-      const importedCount = await onImport(members);
-      setNotice({
-        type: 'success',
-        text: `${importedCount} staff record${importedCount === 1 ? '' : 's'} imported or updated. Staff are stored separately from participants.`,
-      });
+      queueOrImport(members);
     } catch (error) {
       console.error('Unable to import staff roster:', error);
       setNotice({ type: 'error', text: error.message || 'Unable to import the staff roster.' });
+    }
+  };
+
+  const confirmImport = () => {
+    if (!pendingImport) return;
+    const duplicateIds = new Set(pendingImport.duplicates.map((duplicate) => duplicate.idNumber));
+    const members = pendingImport.members.filter(
+      (member) => !duplicateIds.has(member.idNumber) || keptDuplicateIds.has(member.idNumber),
+    );
+    void importMembers(members);
+  };
+
+  const startEditing = (member) => {
+    setConfirmDeleteId(null);
+    setEditingId(member.idNumber);
+    setEditDraft({ ...member });
+    setNotice(null);
+  };
+
+  const saveEdit = async (event) => {
+    event.preventDefault();
+    const updated = {
+      fullName: editDraft.fullName.trim(),
+      designation: editDraft.designation.trim(),
+      idNumber: editDraft.idNumber.trim().toLocaleUpperCase(),
+    };
+    if (!updated.fullName || !updated.designation || !updated.idNumber) {
+      setNotice({ type: 'error', text: 'Name, designation, and ID No. are required.' });
+      return;
+    }
+    if (updated.fullName.length > 160 || updated.designation.length > 160 || updated.idNumber.length > 64) {
+      setNotice({ type: 'error', text: 'Name and designation must be 160 characters or fewer, and ID No. must be 64 characters or fewer.' });
+      return;
+    }
+
+    setActionBusy(true);
+    setNotice(null);
+    try {
+      await onUpdate(editingId, updated);
+      setEditingId(null);
+      setEditDraft(null);
+      setNotice({ type: 'success', text: 'Staff record updated.' });
+    } catch (error) {
+      console.error('Unable to update staff record:', error);
+      setNotice({ type: 'error', text: error.message || 'Unable to update staff record.' });
     } finally {
-      setBusy(false);
+      setActionBusy(false);
+    }
+  };
+
+  const deleteMember = async (idNumber) => {
+    setActionBusy(true);
+    setNotice(null);
+    try {
+      await onDelete(idNumber);
+      setConfirmDeleteId(null);
+      setNotice({ type: 'success', text: 'Staff record deleted.' });
+    } catch (error) {
+      console.error('Unable to delete staff record:', error);
+      setNotice({ type: 'error', text: error.message || 'Unable to delete staff record.' });
+    } finally {
+      setActionBusy(false);
     }
   };
 
@@ -122,7 +255,7 @@ export default function StaffRegistration({ staffMembers, onImport }) {
           <button
             type="button"
             onClick={() => fileInput.current?.click()}
-            disabled={busy}
+            disabled={busy || actionBusy}
             className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-[#115E34] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#0A361E] disabled:cursor-not-allowed disabled:opacity-60"
           >
             <Upload className="h-4 w-4" />
@@ -136,13 +269,92 @@ export default function StaffRegistration({ staffMembers, onImport }) {
             className="hidden"
           />
         </div>
+
+        {pendingImport && (
+          <div className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-4">
+            <div>
+              <h4 className="font-semibold text-amber-950">Review duplicate names</h4>
+              <p className="mt-1 text-sm text-amber-900">
+                Duplicate rows are skipped unless you select “Keep this row”. Unflagged rows will be imported.
+              </p>
+            </div>
+            <div className="mt-3 space-y-2">
+              {pendingImport.duplicates.map((duplicate) => (
+                <label key={duplicate.idNumber} className="flex cursor-pointer items-start gap-3 rounded-lg border border-amber-200 bg-white p-3">
+                  <input
+                    type="checkbox"
+                    checked={keptDuplicateIds.has(duplicate.idNumber)}
+                    onChange={(event) => {
+                      setKeptDuplicateIds((current) => {
+                        const next = new Set(current);
+                        if (event.target.checked) next.add(duplicate.idNumber);
+                        else next.delete(duplicate.idNumber);
+                        return next;
+                      });
+                    }}
+                    className="mt-1 h-4 w-4 accent-emerald-700"
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-medium text-slate-900">
+                      {duplicate.fullName} <span className="font-mono text-xs text-slate-600">({duplicate.idNumber})</span>
+                    </span>
+                    <span className="mt-1 block text-xs text-amber-900">{duplicate.reasons.join('. ')}</span>
+                    <span className="mt-2 block text-sm font-semibold text-emerald-800">Keep this row</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setKeptDuplicateIds(new Set(pendingImport.duplicates.map((duplicate) => duplicate.idNumber)))}
+                  className="text-sm font-semibold text-emerald-800 underline"
+                >
+                  Keep all flagged
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setKeptDuplicateIds(new Set())}
+                  className="text-sm font-semibold text-slate-600 underline"
+                >
+                  Skip all flagged
+                </button>
+              </div>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPendingImport(null);
+                    setKeptDuplicateIds(new Set());
+                  }}
+                  disabled={busy}
+                  className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-white disabled:opacity-60"
+                >
+                  Cancel upload
+                </button>
+                <button
+                  type="button"
+                  onClick={confirmImport}
+                  disabled={busy}
+                  className="rounded-lg bg-[#115E34] px-3 py-2 text-sm font-semibold text-white hover:bg-[#0A361E] disabled:opacity-60"
+                >
+                  {busy ? 'Importing…' : `Import ${pendingImport.members.length - pendingImport.duplicates.length + keptDuplicateIds.size} selected rows`}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
         {notice && (
           <p
             role={notice.type === 'error' ? 'alert' : 'status'}
             className={`mt-4 rounded-lg p-3 text-sm ${
               notice.type === 'error'
                 ? 'border border-rose-200 bg-rose-50 text-rose-800'
-                : 'border border-emerald-200 bg-emerald-50 text-emerald-900'
+                : notice.type === 'warning'
+                  ? 'border border-amber-200 bg-amber-50 text-amber-900'
+                  : 'border border-emerald-200 bg-emerald-50 text-emerald-900'
             }`}
           >
             {notice.text}
@@ -156,25 +368,134 @@ export default function StaffRegistration({ staffMembers, onImport }) {
           <p className="mt-0.5 text-sm text-slate-500">{staffMembers.length} staff records</p>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[36rem] text-left text-sm">
+          <table className="w-full min-w-[54rem] text-left text-sm">
             <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
               <tr>
                 <th className="px-4 py-3 font-semibold">Name</th>
                 <th className="px-4 py-3 font-semibold">Designation</th>
                 <th className="px-4 py-3 font-semibold">ID No.</th>
+                <th className="px-4 py-3 font-semibold">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {staffMembers.map((member) => (
                 <tr key={member.idNumber}>
-                  <td className="px-4 py-3 font-medium text-slate-900">{member.fullName}</td>
-                  <td className="px-4 py-3 text-slate-600">{member.designation}</td>
-                  <td className="px-4 py-3 font-mono text-xs text-slate-700">{member.idNumber}</td>
+                  {editingId === member.idNumber ? (
+                    <td colSpan="4" className="px-4 py-3">
+                      <form onSubmit={saveEdit} className="grid gap-3 md:grid-cols-[1.2fr_1.2fr_1fr_auto]">
+                        <label className="text-xs font-medium text-slate-600">
+                          Name
+                          <input
+                            autoFocus
+                            value={editDraft.fullName}
+                            onChange={(event) => setEditDraft((current) => ({ ...current, fullName: event.target.value }))}
+                            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                            maxLength={160}
+                            required
+                          />
+                        </label>
+                        <label className="text-xs font-medium text-slate-600">
+                          Designation
+                          <input
+                            value={editDraft.designation}
+                            onChange={(event) => setEditDraft((current) => ({ ...current, designation: event.target.value }))}
+                            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                            maxLength={160}
+                            required
+                          />
+                        </label>
+                        <label className="text-xs font-medium text-slate-600">
+                          ID No.
+                          <input
+                            value={editDraft.idNumber}
+                            onChange={(event) => setEditDraft((current) => ({ ...current, idNumber: event.target.value }))}
+                            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs text-slate-900"
+                            maxLength={64}
+                            required
+                          />
+                        </label>
+                        <div className="flex items-end gap-2">
+                          <button
+                            type="submit"
+                            disabled={actionBusy}
+                            className="inline-flex items-center gap-1 rounded-lg bg-[#115E34] px-3 py-2 text-sm font-semibold text-white disabled:opacity-60"
+                          >
+                            <Save className="h-4 w-4" /> Save
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingId(null);
+                              setEditDraft(null);
+                            }}
+                            disabled={actionBusy}
+                            className="rounded-lg border border-slate-300 p-2 text-slate-600 disabled:opacity-60"
+                            aria-label="Cancel editing"
+                          >
+                            <X className="h-4 w-4" />
+                          </button>
+                        </div>
+                      </form>
+                    </td>
+                  ) : (
+                    <>
+                      <td className="px-4 py-3 font-medium text-slate-900">{member.fullName}</td>
+                      <td className="px-4 py-3 text-slate-600">{member.designation}</td>
+                      <td className="px-4 py-3 font-mono text-xs text-slate-700">{member.idNumber}</td>
+                      <td className="px-4 py-3">
+                        {confirmDeleteId === member.idNumber ? (
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs text-rose-700">Delete this staff record?</span>
+                            <button
+                              type="button"
+                              onClick={() => void deleteMember(member.idNumber)}
+                              disabled={actionBusy}
+                              className="inline-flex items-center gap-1 rounded-lg bg-rose-700 px-2.5 py-1.5 text-xs font-semibold text-white disabled:opacity-60"
+                            >
+                              <Check className="h-3.5 w-3.5" /> Delete
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(null)}
+                              disabled={actionBusy}
+                              className="rounded-lg border border-slate-300 p-1.5 text-slate-600 disabled:opacity-60"
+                              aria-label="Cancel deleting"
+                            >
+                              <X className="h-4 w-4" />
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="flex gap-2">
+                            <button
+                              type="button"
+                              onClick={() => startEditing(member)}
+                              disabled={actionBusy}
+                              className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+                            >
+                              <Pencil className="h-3.5 w-3.5" /> Edit
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingId(null);
+                                setConfirmDeleteId(member.idNumber);
+                                setNotice(null);
+                              }}
+                              disabled={actionBusy}
+                              className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-60"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" /> Delete
+                            </button>
+                          </div>
+                        )}
+                      </td>
+                    </>
+                  )}
                 </tr>
               ))}
               {staffMembers.length === 0 && (
                 <tr>
-                  <td colSpan="3" className="px-4 py-8 text-center text-slate-500">
+                  <td colSpan="4" className="px-4 py-8 text-center text-slate-500">
                     No staff records yet. Upload the Excel roster to register staff.
                   </td>
                 </tr>

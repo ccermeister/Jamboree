@@ -18,11 +18,13 @@ import PalaroRegistration from './components/PalaroRegistration';
 import StaffRegistration from './components/StaffRegistration';
 import {
   archiveRegistrationGroup,
+  deleteStaffMember,
   loadJamboreeData,
   registerPalaroParticipants,
   registerContingent,
   resetJamboreeRecords,
   saveStaffMembers,
+  updateStaffMember,
   saveJamboreeStatus,
   saveRegistrationRates,
   savePalaroRates,
@@ -362,6 +364,32 @@ export default function App() {
     });
     await logAudit('STAFF_ROSTER_IMPORT', `Imported or updated ${savedMembers.length} staff records`);
     return savedMembers.length;
+  };
+
+  const handleStaffUpdate = async (currentIdNumber, member) => {
+    if (!['System Administrator', 'Registration Personnel'].includes(activeRole)) {
+      throw new Error('Only Registration Personnel or a System Administrator can edit staff.');
+    }
+    const savedMember = await updateStaffMember(currentIdNumber, member);
+    const updated = {
+      idNumber: savedMember.id_number,
+      fullName: savedMember.full_name,
+      designation: savedMember.designation,
+    };
+    setStaffMembers((currentMembers) => currentMembers
+      .map((current) => current.idNumber === currentIdNumber ? updated : current)
+      .sort((first, second) => first.fullName.localeCompare(second.fullName)));
+    await logAudit('STAFF_RECORD_UPDATE', `Updated staff record ${currentIdNumber} to ${updated.idNumber}`);
+    return updated;
+  };
+
+  const handleStaffDelete = async (idNumber) => {
+    if (!['System Administrator', 'Registration Personnel'].includes(activeRole)) {
+      throw new Error('Only Registration Personnel or a System Administrator can delete staff.');
+    }
+    await deleteStaffMember(idNumber);
+    setStaffMembers((currentMembers) => currentMembers.filter((member) => member.idNumber !== idNumber));
+    await logAudit('STAFF_RECORD_DELETE', `Deleted staff record ${idNumber}`);
   };
 
   const handleSignOut = async () => {
@@ -1507,7 +1535,12 @@ export default function App() {
 
         <main className="flex-1 space-y-4 overflow-y-auto p-3 sm:p-4 xl:space-y-6 xl:p-6">
           {activeTab === 'staff' && canManageStaff && (
-            <StaffRegistration staffMembers={staffMembers} onImport={handleStaffImport} />
+            <StaffRegistration
+              staffMembers={staffMembers}
+              onImport={handleStaffImport}
+              onUpdate={handleStaffUpdate}
+              onDelete={handleStaffDelete}
+            />
           )}
           {activeTab === 'scoutSearch' && (
             <section className="space-y-5">
