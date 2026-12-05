@@ -1131,6 +1131,61 @@ export default function App() {
     : [];
   const viewingGroupFees = viewingGroupParticipants.reduce((sum, participant) => sum + participant.feeSnapshot, 0);
   const viewingGroupPaid = viewingGroupParticipants.reduce((sum, participant) => sum + participant.paidAmount, 0);
+  const downloadViewingGroupExcel = async () => {
+    if (!viewingGroup) return;
+
+    try {
+      const XLSX = await import('xlsx');
+      const summarySheet = XLSX.utils.aoa_to_sheet([
+        ['Boy Scouts of the Philippines - Agusan Council'],
+        [settings.jamboreeName],
+        [settings.venue],
+        ['Contingent Registration Report'],
+        [],
+        ['Contingent', viewingGroup.refNo],
+        ['School / Unit', viewingGroup.school],
+        ['Division', viewingGroup.division],
+        ['District', viewingGroup.district],
+        ['Registration Date', viewingGroup.regDate || ''],
+        ['Bank Reference', viewingGroup.bankReference || ''],
+        [],
+        ['Participants', viewingGroupParticipants.length],
+        ['Total Fees', viewingGroupFees],
+        ['Paid', viewingGroupPaid],
+        ['Balance', viewingGroupFees - viewingGroupPaid],
+      ]);
+      summarySheet['!cols'] = [{ wch: 24 }, { wch: 44 }];
+
+      const participantRows = viewingGroupParticipants.map((participant) => [
+        participant.id,
+        participant.fullName,
+        participant.school || viewingGroup.school || '',
+        participant.category,
+        participant.age ?? '',
+        participant.sex || '',
+        participant.feeSnapshot,
+        participant.paidAmount,
+        participant.feeSnapshot - participant.paidAmount,
+      ]);
+      const participantsSheet = XLSX.utils.aoa_to_sheet([
+        ['Participant ID', 'Full Name', 'School / Unit', 'Section', 'Age', 'Gender', 'Fee', 'Paid', 'Balance'],
+        ...participantRows,
+      ]);
+      participantsSheet['!cols'] = [
+        { wch: 20 }, { wch: 30 }, { wch: 36 }, { wch: 22 }, { wch: 10 },
+        { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 14 },
+      ];
+
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, summarySheet, 'Registration Summary');
+      XLSX.utils.book_append_sheet(workbook, participantsSheet, 'Participants');
+      const fileRef = String(viewingGroup.refNo || 'contingent').replace(/[^a-zA-Z0-9._-]+/g, '-');
+      XLSX.writeFile(workbook, `contingent-registration-${fileRef}.xlsx`);
+    } catch (error) {
+      console.error('Unable to export contingent registration report:', error);
+      notify(`Unable to download the Excel report: ${error.message}`, 'error');
+    }
+  };
 
   const registrationBreakdown = REGISTRATION_SECTIONS
     .map((section) => {
@@ -2859,6 +2914,13 @@ export default function App() {
                 className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700"
               >
                 Close
+              </button>
+              <button
+                type="button"
+                onClick={downloadViewingGroupExcel}
+                className="flex items-center gap-2 rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-white"
+              >
+                <Download className="h-4 w-4" /> Download Excel
               </button>
               <button
                 type="button"
