@@ -1291,6 +1291,7 @@ export default function App() {
                       ) : (
                         <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1 text-sm">
                           {result.category && <><dt className="text-slate-500">Section</dt><dd className="text-slate-800">{result.category}</dd></>}
+                          {result.district && <><dt className="text-slate-500">District</dt><dd className="text-slate-800">{result.district}</dd></>}
                         </dl>
                       )}
                     </article>
