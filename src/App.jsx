@@ -1886,7 +1886,7 @@ export default function App() {
                   <div className="text-2xl font-bold text-emerald-800 mt-1">{formatPHP(metrics.totalFundsAvailable)}</div>
                   <div className="mt-2 space-y-1 text-xs text-slate-600">
                     <div className="flex justify-between gap-2"><span>Total Jamboree Fund</span><span className="font-mono">{formatPHP(metrics.totalJamboreeFund)}</span></div>
-                    <div className="flex justify-between gap-2 border-t border-slate-100 pt-1"><span>Cash Advances Released (net of returns)</span><span className="font-mono">{metrics.releasedCashAdvances >= metrics.returnedCashAdvances ? '−' : '+'}{formatPHP(Math.abs(metrics.releasedCashAdvances - metrics.returnedCashAdvances))}</span></div>
+                    <div className="flex justify-between gap-2 border-t border-slate-100 pt-1"><span>Cash Advances Released</span><span className="font-mono">{metrics.releasedCashAdvances >= metrics.returnedCashAdvances ? '−' : '+'}{formatPHP(Math.abs(metrics.releasedCashAdvances - metrics.returnedCashAdvances))}</span></div>
                     <div className="text-slate-500">Liquidation expenses are included in releases.</div>
                   </div>
                 </div>
