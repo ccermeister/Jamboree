@@ -1863,7 +1863,7 @@ export default function App() {
                  </div>
                 </div>
                 <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-                  <div className="text-xs font-semibold text-slate-500 uppercase">Total Jamboree Fund</div>
+                  <div className="text-xs font-semibold text-slate-500 uppercase">Total Jamboree/Kid And Kab Fund</div>
                   <div className="text-2xl font-bold text-emerald-800 mt-1">{formatPHP(metrics.totalJamboreeFund)}</div>
                   <div className="mt-2 space-y-1 text-xs text-slate-600">
                     <div className="flex justify-between gap-2"><span>Registration Amount</span><span className="font-mono">{formatPHP(metrics.totalExpected)}</span></div>
