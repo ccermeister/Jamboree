@@ -17,10 +17,13 @@ import FinancialReports from './components/FinancialReports';
 import PalaroRegistration from './components/PalaroRegistration';
 import StaffRegistration from './components/StaffRegistration';
 import CashAvailableManagement from './components/CashAvailableManagement';
+import SafeFromHarm from './components/SafeFromHarm';
 import {
+  addSafeFromHarmName,
   archiveRegistrationGroup,
   deleteStaffMember,
   deleteServiceTeamMember,
+  deleteSafeFromHarmName,
   loadJamboreeData,
   registerPalaroParticipants,
   registerContingent,
@@ -141,6 +144,7 @@ export default function App() {
   const [participants, setParticipants] = useState(INITIAL_PARTICIPANTS);
   const [staffMembers, setStaffMembers] = useState([]);
   const [serviceTeamMembers, setServiceTeamMembers] = useState([]);
+  const [safeFromHarmNames, setSafeFromHarmNames] = useState([]);
   const [registrationCollections, setRegistrationCollections] = useState(0);
   const [registrationPayments, setRegistrationPayments] = useState([]);
   const [palaroRates, setPalaroRates] = useState(INITIAL_PALARO_RATES);
@@ -212,6 +216,7 @@ export default function App() {
     setParticipants(data.participants);
     setStaffMembers(data.staffMembers);
     setServiceTeamMembers(data.serviceTeamMembers);
+    setSafeFromHarmNames(data.safeFromHarmNames);
     setRegistrationCollections(data.registrationCollections);
     setRegistrationPayments(data.registrationPayments);
     setPalaroRates({ ...INITIAL_PALARO_RATES, ...data.palaroRates });
@@ -444,6 +449,27 @@ export default function App() {
     await deleteServiceTeamMember(idNumber);
     setServiceTeamMembers((currentMembers) => currentMembers.filter((member) => member.idNumber !== idNumber));
     await logAudit('SERVICE_TEAM_RECORD_DELETE', `Deleted service team record ${idNumber}`);
+  };
+
+  const handleSafeFromHarmAdd = async (fullName) => {
+    if (!['System Administrator', 'Registration Personnel'].includes(activeRole)) {
+      throw new Error('Only Registration Personnel or a System Administrator can manage Safe From Harm names.');
+    }
+    const saved = await addSafeFromHarmName(fullName);
+    setSafeFromHarmNames((current) => [
+      ...current,
+      { id: saved.id, fullName: saved.full_name },
+    ].sort((first, second) => first.fullName.localeCompare(second.fullName)));
+    await logAudit('SAFE_FROM_HARM_ADD', `Added "${fullName}" to the Safe From Harm roster`);
+  };
+
+  const handleSafeFromHarmDelete = async (id) => {
+    if (!['System Administrator', 'Registration Personnel'].includes(activeRole)) {
+      throw new Error('Only Registration Personnel or a System Administrator can manage Safe From Harm names.');
+    }
+    await deleteSafeFromHarmName(id);
+    setSafeFromHarmNames((current) => current.filter((entry) => entry.id !== id));
+    await logAudit('SAFE_FROM_HARM_REMOVE', `Removed Safe From Harm record ${id}`);
   };
 
   const handleSignOut = async () => {
@@ -1087,13 +1113,14 @@ export default function App() {
     { id: 'scoutSearch', label: 'Scout Search', icon: Search },
     { id: 'staff', label: 'Staff Registration', icon: Users },
     { id: 'serviceTeam', label: 'Service Team Registration', icon: Users },
+    { id: 'safeFromHarm', label: 'Safe From Harm', icon: ShieldAlert },
     { id: 'cashAvailable', label: 'Total Funds Available', icon: Banknote },
     { id: 'externalFunds', label: 'External Funds', icon: Landmark },
     { id: 'pricing', label: 'Registration Pricing', icon: Banknote },
     { id: 'advances', label: 'Cash Advances & Liquidations', icon: Banknote },
     { id: 'reports', label: 'Financial Reports', icon: FileBarChart2 },
     { id: 'settings', label: 'Jamboree & Audit Setup', icon: Settings },
-  ].filter((item) => !['staff', 'serviceTeam'].includes(item.id) || canManageStaff);
+  ].filter((item) => !['staff', 'serviceTeam', 'safeFromHarm'].includes(item.id) || canManageStaff);
 
   const filteredGroups = groups.filter((group) => {
     const groupParticipants = participants.filter((participant) => participant.groupId === group.id);
@@ -1657,6 +1684,7 @@ export default function App() {
           {activeTab === 'staff' && canManageStaff && (
             <StaffRegistration
               staffMembers={staffMembers}
+              safeFromHarmNames={safeFromHarmNames}
               onImport={handleStaffImport}
               onUpdate={handleStaffUpdate}
               onDelete={handleStaffDelete}
@@ -1665,6 +1693,7 @@ export default function App() {
           {activeTab === 'serviceTeam' && canManageStaff && (
             <StaffRegistration
               staffMembers={serviceTeamMembers}
+              safeFromHarmNames={safeFromHarmNames}
               onImport={handleServiceTeamImport}
               onUpdate={handleServiceTeamUpdate}
               onDelete={handleServiceTeamDelete}
@@ -1673,6 +1702,13 @@ export default function App() {
               pluralLabel="service team members"
               sheetNames={['Service Team', 'Support Staff', 'Support Staf']}
               sheetDisplayName="Service Team"
+            />
+          )}
+          {activeTab === 'safeFromHarm' && canManageStaff && (
+            <SafeFromHarm
+              names={safeFromHarmNames}
+              onAdd={handleSafeFromHarmAdd}
+              onDelete={handleSafeFromHarmDelete}
             />
           )}
           {activeTab === 'scoutSearch' && (

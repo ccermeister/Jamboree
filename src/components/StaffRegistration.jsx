@@ -13,6 +13,7 @@ function normalizeName(value) {
 
 export default function StaffRegistration({
   staffMembers,
+  safeFromHarmNames = [],
   onImport,
   onUpdate,
   onDelete,
@@ -29,6 +30,7 @@ export default function StaffRegistration({
   const [keptDuplicateIds, setKeptDuplicateIds] = useState(new Set());
   const [editingId, setEditingId] = useState(null);
   const [editDraft, setEditDraft] = useState(null);
+  const [editSafeConfirmed, setEditSafeConfirmed] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
   const [actionBusy, setActionBusy] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
@@ -81,6 +83,9 @@ export default function StaffRegistration({
       const existingMatches = (existingByName.get(key) || [])
         .filter((existing) => existing.idNumber !== member.idNumber);
       const uploadedMatch = firstUploadByName.get(key);
+      const safeFromHarmMatch = safeFromHarmNames.find(
+        (entry) => normalizeName(entry.fullName) === key,
+      );
       if (existingMatches.length > 0 || uploadedMatch) {
         const reasons = [];
         if (existingMatches.length > 0) {
@@ -89,7 +94,16 @@ export default function StaffRegistration({
         if (uploadedMatch) {
           reasons.push(`Also appears in this file as ${uploadedMatch.fullName} (${uploadedMatch.idNumber})`);
         }
+        if (safeFromHarmMatch) {
+          reasons.push('SAFE FROM HARM: this name is on the restricted roster');
+        }
         duplicates.push({ idNumber: member.idNumber, fullName: member.fullName, reasons });
+      } else if (safeFromHarmMatch) {
+        duplicates.push({
+          idNumber: member.idNumber,
+          fullName: member.fullName,
+          reasons: ['SAFE FROM HARM: this name is on the restricted roster'],
+        });
       }
       if (!uploadedMatch) firstUploadByName.set(key, member);
     });
@@ -103,7 +117,7 @@ export default function StaffRegistration({
     setKeptDuplicateIds(new Set());
     setNotice({
       type: 'warning',
-      text: `${duplicates.length} uploaded row${duplicates.length === 1 ? ' has' : 's have'} a name that already exists. Choose which flagged rows to keep before importing.`,
+      text: `${duplicates.length} uploaded row${duplicates.length === 1 ? ' has' : 's have'} a duplicate or Safe From Harm match. Choose which flagged rows to keep before importing.`,
     });
   };
 
@@ -202,6 +216,7 @@ export default function StaffRegistration({
     setConfirmDeleteId(null);
     setEditingId(member.idNumber);
     setEditDraft({ ...member });
+    setEditSafeConfirmed(false);
     setNotice(null);
   };
 
@@ -218,6 +233,17 @@ export default function StaffRegistration({
     }
     if (updated.fullName.length > 160 || updated.designation.length > 160 || updated.idNumber.length > 64) {
       setNotice({ type: 'error', text: 'Name and designation must be 160 characters or fewer, and ID No. must be 64 characters or fewer.' });
+      return;
+    }
+    const safeMatch = safeFromHarmNames.find(
+      (entry) => normalizeName(entry.fullName) === normalizeName(updated.fullName),
+    );
+    if (safeMatch && !editSafeConfirmed) {
+      setEditSafeConfirmed(true);
+      setNotice({
+        type: 'warning',
+        text: 'Safe From Harm match: this name is flagged. Select Save again to confirm this staff or service team assignment.',
+      });
       return;
     }
 
@@ -293,7 +319,7 @@ export default function StaffRegistration({
         {pendingImport && (
           <div className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-4">
             <div>
-              <h4 className="font-semibold text-amber-950">Review duplicate names</h4>
+              <h4 className="font-semibold text-amber-950">Review duplicate or Safe From Harm names</h4>
               <p className="mt-1 text-sm text-amber-900">
                 Duplicate rows are skipped unless you select “Keep this row”. Unflagged rows will be imported.
               </p>
@@ -425,7 +451,10 @@ export default function StaffRegistration({
                           <input
                             autoFocus
                             value={editDraft.fullName}
-                            onChange={(event) => setEditDraft((current) => ({ ...current, fullName: event.target.value }))}
+                            onChange={(event) => {
+                              setEditSafeConfirmed(false);
+                              setEditDraft((current) => ({ ...current, fullName: event.target.value }));
+                            }}
                             className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
                             maxLength={160}
                             required
@@ -457,7 +486,7 @@ export default function StaffRegistration({
                             disabled={actionBusy}
                             className="inline-flex items-center gap-1 rounded-lg bg-[#115E34] px-3 py-2 text-sm font-semibold text-white disabled:opacity-60"
                           >
-                            <Save className="h-4 w-4" /> Save
+                            <Save className="h-4 w-4" /> {editSafeConfirmed ? 'Confirm & Save' : 'Save'}
                           </button>
                           <button
                             type="button"

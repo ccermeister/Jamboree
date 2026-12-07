@@ -40,6 +40,7 @@ export async function loadJamboreeData(profile) {
     palaroRegistrationGroupsResult,
     staffMembersResult,
     serviceTeamMembersResult,
+    safeFromHarmNamesResult,
   ] = await Promise.all([
     client.from('jamboree_settings').select('*').eq('id', 1).single(),
     client.from('fee_rates').select('category, amount'),
@@ -65,6 +66,7 @@ export async function loadJamboreeData(profile) {
     client.from('palaro_registration_groups').select('*').order('created_at', { ascending: false }),
     client.from('staff_members').select('id_number, full_name, designation').order('full_name'),
     client.from('service_team_members').select('id_number, full_name, designation').order('full_name'),
+    client.from('safe_from_harm_names').select('id, full_name').order('full_name'),
   ]);
 
   const settings = unwrap(settingsResult);
@@ -91,6 +93,7 @@ export async function loadJamboreeData(profile) {
   const palaroRegistrationGroupsRows = unwrap(palaroRegistrationGroupsResult);
   const staffMembersRows = unwrap(staffMembersResult);
   const serviceTeamMembersRows = unwrap(serviceTeamMembersResult);
+  const safeFromHarmNamesRows = unwrap(safeFromHarmNamesResult);
   const palaroRegistrations = palaroRegistrationsRows.map((registration) => ({
     id: registration.participant_code || registration.id,
     dbId: registration.id,
@@ -172,6 +175,10 @@ export async function loadJamboreeData(profile) {
       idNumber: member.id_number,
       fullName: member.full_name,
       designation: member.designation,
+    })),
+    safeFromHarmNames: safeFromHarmNamesRows.map((entry) => ({
+      id: entry.id,
+      fullName: entry.full_name,
     })),
     palaroCollections: palaroRegistrationsRows.reduce((sum, registration) => sum + Number(registration.fee_snapshot), 0),
     registrationPayments: [
@@ -417,6 +424,22 @@ export async function searchRegistrationId(idNumber) {
   return unwrap(await client.rpc('search_registration_id', {
     p_id_number: idNumber.trim(),
   }));
+}
+
+export async function addSafeFromHarmName(fullName) {
+  const client = requireSupabase();
+  return unwrap(await client.from('safe_from_harm_names').insert({
+    full_name: fullName.trim(),
+    updated_at: new Date().toISOString(),
+  }).select('id, full_name').single());
+}
+
+export async function deleteSafeFromHarmName(id) {
+  const client = requireSupabase();
+  return unwrap(await client.from('safe_from_harm_names').delete()
+    .eq('id', id)
+    .select('id')
+    .single());
 }
 
 export async function saveStaffMembers(members) {
