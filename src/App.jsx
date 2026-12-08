@@ -132,10 +132,13 @@ export default function App() {
   const [displayNameModalOpen, setDisplayNameModalOpen] = useState(false);
   const [displayNameDraft, setDisplayNameDraft] = useState('');
   const [displayNameBusy, setDisplayNameBusy] = useState(false);
-  const [idLookupQuery, setIdLookupQuery] = useState('');
+  const [idLookupQuery, setIdLookupQuery] = useState(
+    () => new URLSearchParams(window.location.search).get('lookup') || '',
+  );
   const [idLookupResults, setIdLookupResults] = useState(null);
   const [idLookupMessage, setIdLookupMessage] = useState('');
   const [idLookupBusy, setIdLookupBusy] = useState(false);
+  const initialLookupHandled = useRef(false);
 
   const [settings, setSettings] = useState(INITIAL_SETTINGS);
   const [rates, setRates] = useState(INITIAL_RATES);
@@ -337,15 +340,7 @@ export default function App() {
     }
   };
 
-  const handleIdLookup = async (event) => {
-    event.preventDefault();
-    const query = idLookupQuery.trim();
-    if (!query) {
-      setIdLookupResults(null);
-      setIdLookupMessage('Enter an ID number to search.');
-      return;
-    }
-
+  const performIdLookup = async (query) => {
     setIdLookupBusy(true);
     setIdLookupResults(null);
     setIdLookupMessage('');
@@ -358,6 +353,27 @@ export default function App() {
       setIdLookupBusy(false);
     }
   };
+
+  const handleIdLookup = async (event) => {
+    event.preventDefault();
+    const query = idLookupQuery.trim();
+    if (!query) {
+      setIdLookupResults(null);
+      setIdLookupMessage('Enter an ID number to search.');
+      return;
+    }
+
+    await performIdLookup(query);
+  };
+
+  useEffect(() => {
+    const query = new URLSearchParams(window.location.search).get('lookup')?.trim();
+    if (!isSupabaseConfigured || authLoading || session || !query || initialLookupHandled.current) return;
+
+    initialLookupHandled.current = true;
+    setIdLookupQuery(query);
+    void performIdLookup(query);
+  }, [authLoading, session]);
 
   const handleStaffImport = async (members) => {
     if (!['System Administrator', 'Registration Personnel'].includes(activeRole)) {
@@ -1688,6 +1704,7 @@ export default function App() {
               onImport={handleStaffImport}
               onUpdate={handleStaffUpdate}
               onDelete={handleStaffDelete}
+              enableCarPass
             />
           )}
           {activeTab === 'serviceTeam' && canManageStaff && (
