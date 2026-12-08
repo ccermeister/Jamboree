@@ -30,6 +30,7 @@ import {
   resetJamboreeRecords,
   saveStaffMembers,
   issueStaffCarPass,
+  setStaffCarPassDeactivated,
   saveServiceTeamMembers,
   updateStaffMember,
   updateServiceTeamMember,
@@ -389,6 +390,7 @@ export default function App() {
           fullName: member.full_name,
           designation: member.designation,
           carPassIssued: member.car_pass_issued,
+          carPassDeactivated: member.car_pass_deactivated,
         });
       });
       return [...membersById.values()].sort((first, second) => first.fullName.localeCompare(second.fullName));
@@ -407,6 +409,7 @@ export default function App() {
       fullName: savedMember.full_name,
       designation: savedMember.designation,
       carPassIssued: savedMember.car_pass_issued,
+      carPassDeactivated: savedMember.car_pass_deactivated,
     };
     setStaffMembers((currentMembers) => currentMembers
       .map((current) => current.idNumber === currentIdNumber ? updated : current)
@@ -423,10 +426,31 @@ export default function App() {
     const updatedMember = await issueStaffCarPass(idNumber);
     setStaffMembers((currentMembers) => currentMembers.map((member) => (
       member.idNumber === updatedMember.id_number
-        ? { ...member, carPassIssued: updatedMember.car_pass_issued }
+        ? {
+          ...member,
+          carPassIssued: updatedMember.car_pass_issued,
+          carPassDeactivated: updatedMember.car_pass_deactivated,
+        }
         : member
     )));
     await logAudit('STAFF_CAR_PASS_ISSUED', `Issued car pass to staff ${idNumber}`);
+  };
+
+  const handleStaffCarPassDeactivation = async (idNumber, isDeactivated) => {
+    if (!['System Administrator', 'Registration Personnel'].includes(activeRole)) {
+      throw new Error('Only Registration Personnel or a System Administrator can change staff car-pass status.');
+    }
+
+    const updatedMember = await setStaffCarPassDeactivated(idNumber, isDeactivated);
+    setStaffMembers((currentMembers) => currentMembers.map((member) => (
+      member.idNumber === updatedMember.id_number
+        ? { ...member, carPassDeactivated: updatedMember.car_pass_deactivated }
+        : member
+    )));
+    await logAudit(
+      isDeactivated ? 'STAFF_CAR_PASS_DEACTIVATED' : 'STAFF_CAR_PASS_REACTIVATED',
+      `${isDeactivated ? 'Deactivated' : 'Reactivated'} car pass for staff ${idNumber}`,
+    );
   };
 
   const handleStaffDelete = async (idNumber) => {
@@ -1470,12 +1494,16 @@ export default function App() {
                           <p className="mt-2 text-sm text-slate-600">{result.designation}</p>
                           {result.record_type === 'Staff' && (
                             <p className={`mt-3 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold uppercase tracking-wide ${
-                              result.car_pass_issued
+                              result.car_pass_issued && !result.car_pass_deactivated
                                 ? 'bg-emerald-100 text-emerald-800'
-                                : 'bg-slate-100 text-slate-600'
+                                : result.car_pass_issued
+                                  ? 'bg-rose-100 text-rose-800'
+                                  : 'bg-slate-100 text-slate-600'
                             }`}>
-                              {result.car_pass_issued ? (
+                              {result.car_pass_issued && !result.car_pass_deactivated ? (
                                 <><CheckCircle2 className="h-4 w-4" /> Active Car Pass</>
+                              ) : result.car_pass_issued ? (
+                                <><XCircle className="h-4 w-4" /> Car Pass Deactivated</>
                               ) : (
                                 <><XCircle className="h-4 w-4" /> No Active Car Pass</>
                               )}
@@ -1737,6 +1765,7 @@ export default function App() {
               onUpdate={handleStaffUpdate}
               onDelete={handleStaffDelete}
               onIssueCarPass={handleStaffCarPassIssue}
+              onSetCarPassDeactivated={handleStaffCarPassDeactivation}
               enableCarPass
             />
           )}
