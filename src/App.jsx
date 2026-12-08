@@ -29,6 +29,7 @@ import {
   registerContingent,
   resetJamboreeRecords,
   saveStaffMembers,
+  issueStaffCarPass,
   saveServiceTeamMembers,
   updateStaffMember,
   updateServiceTeamMember,
@@ -387,6 +388,7 @@ export default function App() {
           idNumber: member.id_number,
           fullName: member.full_name,
           designation: member.designation,
+          carPassIssued: member.car_pass_issued,
         });
       });
       return [...membersById.values()].sort((first, second) => first.fullName.localeCompare(second.fullName));
@@ -404,12 +406,27 @@ export default function App() {
       idNumber: savedMember.id_number,
       fullName: savedMember.full_name,
       designation: savedMember.designation,
+      carPassIssued: savedMember.car_pass_issued,
     };
     setStaffMembers((currentMembers) => currentMembers
       .map((current) => current.idNumber === currentIdNumber ? updated : current)
       .sort((first, second) => first.fullName.localeCompare(second.fullName)));
     await logAudit('STAFF_RECORD_UPDATE', `Updated staff record ${currentIdNumber} to ${updated.idNumber}`);
     return updated;
+  };
+
+  const handleStaffCarPassIssue = async (idNumber) => {
+    if (!['System Administrator', 'Registration Personnel'].includes(activeRole)) {
+      throw new Error('Only Registration Personnel or a System Administrator can issue staff car passes.');
+    }
+
+    const updatedMember = await issueStaffCarPass(idNumber);
+    setStaffMembers((currentMembers) => currentMembers.map((member) => (
+      member.idNumber === updatedMember.id_number
+        ? { ...member, carPassIssued: updatedMember.car_pass_issued }
+        : member
+    )));
+    await logAudit('STAFF_CAR_PASS_ISSUED', `Issued car pass to staff ${idNumber}`);
   };
 
   const handleStaffDelete = async (idNumber) => {
@@ -1704,6 +1721,7 @@ export default function App() {
               onImport={handleStaffImport}
               onUpdate={handleStaffUpdate}
               onDelete={handleStaffDelete}
+              onIssueCarPass={handleStaffCarPassIssue}
               enableCarPass
             />
           )}

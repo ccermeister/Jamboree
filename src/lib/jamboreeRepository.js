@@ -64,7 +64,7 @@ export async function loadJamboreeData(profile) {
     client.from('palaro_fee_rates').select('category, amount').order('category'),
     client.from('palaro_registrations').select('*').order('created_at', { ascending: false }),
     client.from('palaro_registration_groups').select('*').order('created_at', { ascending: false }),
-    client.from('staff_members').select('id_number, full_name, designation').order('full_name'),
+    client.from('staff_members').select('id_number, full_name, designation, car_pass_issued').order('full_name'),
     client.from('service_team_members').select('id_number, full_name, designation').order('full_name'),
     client.from('safe_from_harm_names').select('id, full_name').order('full_name'),
   ]);
@@ -170,6 +170,7 @@ export async function loadJamboreeData(profile) {
       idNumber: member.id_number,
       fullName: member.full_name,
       designation: member.designation,
+      carPassIssued: member.car_pass_issued,
     })),
     serviceTeamMembers: serviceTeamMembersRows.map((member) => ({
       idNumber: member.id_number,
@@ -451,7 +452,7 @@ export async function saveStaffMembers(members) {
     updated_at: new Date().toISOString(),
   }));
   return unwrap(await client.from('staff_members').upsert(rows, { onConflict: 'id_number' }).select(
-    'id_number, full_name, designation',
+    'id_number, full_name, designation, car_pass_issued',
   ));
 }
 
@@ -463,7 +464,17 @@ export async function updateStaffMember(currentIdNumber, { fullName, designation
     designation: designation.trim(),
     updated_at: new Date().toISOString(),
   }).eq('id_number', currentIdNumber).select(
-    'id_number, full_name, designation',
+    'id_number, full_name, designation, car_pass_issued',
+  ).single());
+}
+
+export async function issueStaffCarPass(idNumber) {
+  const client = requireSupabase();
+  return unwrap(await client.from('staff_members').update({
+    car_pass_issued: true,
+    updated_at: new Date().toISOString(),
+  }).eq('id_number', idNumber).select(
+    'id_number, car_pass_issued',
   ).single());
 }
 

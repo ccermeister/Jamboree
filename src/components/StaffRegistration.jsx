@@ -18,6 +18,7 @@ export default function StaffRegistration({
   onImport,
   onUpdate,
   onDelete,
+  onIssueCarPass,
   pageTitle = 'Staff Registration',
   singularLabel = 'staff member',
   pluralLabel = 'staff members',
@@ -37,6 +38,8 @@ export default function StaffRegistration({
   const [actionBusy, setActionBusy] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [carPassMember, setCarPassMember] = useState(null);
+  const [carPassBusy, setCarPassBusy] = useState(false);
+  const [carPassError, setCarPassError] = useState('');
   const normalizedSearchTerm = searchTerm.trim().toLocaleLowerCase();
   const filteredMembers = normalizedSearchTerm
     ? staffMembers.filter((member) => [
@@ -53,6 +56,11 @@ export default function StaffRegistration({
   }
 
   const printCarPass = () => {
+    if (!carPassMember?.carPassIssued) {
+      setCarPassError('Add the car pass before printing its QR code.');
+      return;
+    }
+
     const bodyClass = 'printing-car-pass-modal';
     const cleanup = () => document.body.classList.remove(bodyClass);
     document.body.classList.add(bodyClass);
@@ -65,6 +73,21 @@ export default function StaffRegistration({
       cleanup();
       console.error('Unable to print car pass:', error);
       setNotice({ type: 'error', text: `Unable to print car pass: ${error.message}` });
+    }
+  };
+
+  const addCarPass = async () => {
+    if (!carPassMember || carPassMember.carPassIssued) return;
+    setCarPassBusy(true);
+    setCarPassError('');
+    try {
+      await onIssueCarPass(carPassMember.idNumber);
+      setCarPassMember((current) => ({ ...current, carPassIssued: true }));
+    } catch (error) {
+      console.error('Unable to issue staff car pass:', error);
+      setCarPassError(error.message || 'Unable to issue car pass.');
+    } finally {
+      setCarPassBusy(false);
     }
   };
 
@@ -562,12 +585,15 @@ export default function StaffRegistration({
                                 type="button"
                                 onClick={() => {
                                   setCarPassMember(member);
+                                  setCarPassError('');
                                   setNotice(null);
                                 }}
                                 disabled={actionBusy}
                                 className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 px-2.5 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 disabled:opacity-60"
                               >
-                                <Printer className="h-3.5 w-3.5" /> Car Pass
+                                {member.carPassIssued
+                                  ? <><Printer className="h-3.5 w-3.5" /> Print Car Pass</>
+                                  : <><Check className="h-3.5 w-3.5" /> Add Car Pass</>}
                               </button>
                             )}
                             <button
@@ -616,7 +642,7 @@ export default function StaffRegistration({
           id="car-pass-modal-overlay"
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"
           onClick={(event) => {
-            if (event.target === event.currentTarget) setCarPassMember(null);
+            if (event.target === event.currentTarget && !carPassBusy) setCarPassMember(null);
           }}
         >
           <section
@@ -628,14 +654,19 @@ export default function StaffRegistration({
           >
             <div className="car-pass-modal-chrome mb-4 flex items-start justify-between gap-4">
               <div>
-                <h2 id="car-pass-modal-title" className="text-xl font-bold text-slate-900">Add Car Pass</h2>
+                <h2 id="car-pass-modal-title" className="text-xl font-bold text-slate-900">
+                  {carPassMember.carPassIssued ? 'Car Pass' : 'Add Car Pass'}
+                </h2>
                 <p className="mt-1 text-sm text-slate-600">
-                  Create a printable car pass for {carPassMember.fullName}.
+                  {carPassMember.carPassIssued
+                    ? `Print the issued car pass for ${carPassMember.fullName}.`
+                    : `Issue a car pass to ${carPassMember.fullName} before printing its QR code.`}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setCarPassMember(null)}
+                disabled={carPassBusy}
                 className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"
                 aria-label="Close car pass dialog"
               >
@@ -653,36 +684,60 @@ export default function StaffRegistration({
                 <p className="mt-1 text-lg text-slate-700">{carPassMember.designation}</p>
                 <p className="mt-2 font-mono text-lg font-semibold text-slate-800">{carPassMember.idNumber}</p>
               </div>
-              <div className="flex flex-col items-center">
-                <QRCodeSVG
-                  value={carPassLookupUrl.toString()}
-                  size={420}
-                  level="M"
-                  includeMargin
-                  title={`Staff lookup QR code for ${carPassMember.fullName}`}
-                  className="h-64 w-64"
-                />
-                <p className="mt-3 text-sm font-semibold uppercase tracking-wide text-slate-700">
-                  Scan to look up this staff member
+              {carPassMember.carPassIssued ? (
+                <div className="flex flex-col items-center">
+                  <QRCodeSVG
+                    value={carPassLookupUrl.toString()}
+                    size={420}
+                    level="M"
+                    includeMargin
+                    title={`Staff lookup QR code for ${carPassMember.fullName}`}
+                    className="h-64 w-64"
+                  />
+                  <p className="mt-3 text-sm font-semibold uppercase tracking-wide text-slate-700">
+                    Scan to look up this staff member
+                  </p>
+                </div>
+              ) : (
+                <p className="rounded-lg bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900">
+                  No QR code is available until a car pass is issued.
                 </p>
-              </div>
+              )}
             </div>
+
+            {carPassError && (
+              <p role="alert" className="mt-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-800">
+                {carPassError}
+              </p>
+            )}
 
             <div className="car-pass-modal-chrome mt-5 flex justify-end gap-3">
               <button
                 type="button"
                 onClick={() => setCarPassMember(null)}
+                disabled={carPassBusy}
                 className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
               >
                 Cancel
               </button>
-              <button
-                type="button"
-                onClick={printCarPass}
-                className="inline-flex items-center gap-2 rounded-lg bg-[#115E34] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0A361E]"
-              >
-                <Printer className="h-4 w-4" /> Add Car Pass
-              </button>
+              {carPassMember.carPassIssued ? (
+                <button
+                  type="button"
+                  onClick={printCarPass}
+                  className="inline-flex items-center gap-2 rounded-lg bg-[#115E34] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0A361E]"
+                >
+                  <Printer className="h-4 w-4" /> Print QR Code
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={addCarPass}
+                  disabled={carPassBusy}
+                  className="inline-flex items-center gap-2 rounded-lg bg-[#115E34] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0A361E] disabled:opacity-60"
+                >
+                  <Check className="h-4 w-4" /> {carPassBusy ? 'Adding…' : 'Add Car Pass'}
+                </button>
+              )}
             </div>
           </section>
         </div>
