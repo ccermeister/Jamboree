@@ -712,7 +712,7 @@ export default function StaffRegistration({
                 <img
                   src={jamboreeLogo}
                   alt="2026 Council-Wide Scouts Jamboree Logo"
-                  className="car-pass-logo h-20 w-20 shrink-0 object-contain sm:h-24 sm:w-24"
+                  className="car-pass-logo h-24 w-24 shrink-0 object-contain sm:h-28 sm:w-28"
                 />
                 <div className="min-w-0 flex-1 text-center">
                   <p className="car-pass-council text-sm font-bold uppercase tracking-[0.26em] text-[#115E34] sm:text-base">
@@ -725,7 +725,7 @@ export default function StaffRegistration({
                 <img
                   src={bspLogo}
                   alt="Boy Scouts of the Philippines Logo"
-                  className="car-pass-logo h-20 w-20 shrink-0 object-contain sm:h-24 sm:w-24"
+                  className="car-pass-logo h-24 w-24 shrink-0 object-contain sm:h-28 sm:w-28"
                 />
               </div>
               <div className="car-pass-member-info my-4 w-full">
@@ -735,7 +735,7 @@ export default function StaffRegistration({
                 <p className="car-pass-member-designation mt-1.5 text-xl font-semibold text-slate-700 sm:text-2xl">
                   {carPassMember.designation}
                 </p>
-                <p className="car-pass-member-id mt-2 font-mono text-xl font-bold tracking-wider text-slate-800 sm:text-2xl">
+                <p className="car-pass-member-id mt-2 font-mono text-3xl font-black tracking-tight text-slate-800 sm:text-4xl">
                   {carPassMember.idNumber}
                 </p>
               </div>

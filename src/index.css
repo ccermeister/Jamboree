@@ -149,8 +149,8 @@
   }
 
   body.printing-car-pass-modal #printable-car-pass .car-pass-logo {
-    width: 1.35in !important;
-    height: 1.35in !important;
+    width: 1.7in !important;
+    height: 1.7in !important;
   }
 
   body.printing-car-pass-modal #printable-car-pass .car-pass-council {
@@ -180,9 +180,10 @@
   }
 
   body.printing-car-pass-modal #printable-car-pass .car-pass-member-id {
-    font-size: 22pt !important;
-    line-height: 1.2 !important;
-    margin-top: 6pt !important;
+    font-size: 36pt !important;
+    font-weight: 900 !important;
+    line-height: 1.1 !important;
+    margin-top: 8pt !important;
   }
 
   body.printing-car-pass-modal #printable-car-pass .car-pass-qr-svg,
