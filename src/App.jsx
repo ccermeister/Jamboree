@@ -10,7 +10,11 @@ import {
 } from 'recharts';
 import { QRCodeSVG } from 'qrcode.react';
 import { formatPHP, numberToWordsPHP } from './lib/utils';
-import { buildContingentExcelBuffer, triggerExcelDownload } from './lib/contingentExcelExport';
+import {
+  buildContingentExcelBuffer,
+  buildParticipantLookupUrl,
+  triggerExcelDownload,
+} from './lib/contingentExcelExport';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import CashAdvanceManagement from './components/CashAdvanceManagement';
 import ContingentEditModal from './components/ContingentEditModal';
