@@ -8,6 +8,7 @@ import {
 import {
   PieChart, Pie, Cell, ResponsiveContainer, Tooltip
 } from 'recharts';
+import { QRCodeSVG } from 'qrcode.react';
 import { formatPHP, numberToWordsPHP } from './lib/utils';
 import { buildContingentExcelBuffer, triggerExcelDownload } from './lib/contingentExcelExport';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
@@ -2981,8 +2982,9 @@ export default function App() {
                       <th className="px-3 py-2">Section</th>
                       <th className="px-3 py-2 text-right">Age</th>
                       <th className="px-3 py-2">Gender</th>
-                      <th className="px-3 py-2 text-right">Fee</th>
-                      <th className="px-3 py-2 text-right">Paid</th>
+                      <th className="px-3 py-2 text-right print:hidden">Fee</th>
+                      <th className="px-3 py-2 text-right print:hidden">Paid</th>
+                      <th className="px-3 py-2 text-center">QR Code</th>
                       <th className="px-3 py-2 text-right">Balance</th>
                     </tr>
                   </thead>
@@ -2995,13 +2997,23 @@ export default function App() {
                         <td className="px-3 py-2">{participant.category}</td>
                         <td className="px-3 py-2 text-right">{participant.age ?? '—'}</td>
                         <td className="px-3 py-2">{participant.sex || '—'}</td>
-                        <td className="px-3 py-2 text-right font-mono">{formatPHP(participant.feeSnapshot)}</td>
-                        <td className="px-3 py-2 text-right font-mono">{formatPHP(participant.paidAmount)}</td>
+                        <td className="px-3 py-2 text-right font-mono print:hidden">{formatPHP(participant.feeSnapshot)}</td>
+                        <td className="px-3 py-2 text-right font-mono print:hidden">{formatPHP(participant.paidAmount)}</td>
+                        <td className="px-3 py-2 text-center">
+                          <QRCodeSVG
+                            value={buildParticipantLookupUrl(participant.id)}
+                            size={64}
+                            level="M"
+                            marginSize={1}
+                            title={`Participant lookup QR code for ${participant.fullName} (${participant.id})`}
+                            className="mx-auto h-14 w-14 print:h-12 print:w-12"
+                          />
+                        </td>
                         <td className="px-3 py-2 text-right font-mono">{formatPHP(participant.feeSnapshot - participant.paidAmount)}</td>
                       </tr>
                     ))}
                     {viewingGroupParticipants.length === 0 && (
-                      <tr><td colSpan="9" className="px-3 py-6 text-center text-slate-500">No participants in this contingent.</td></tr>
+                      <tr><td colSpan="10" className="px-3 py-6 text-center text-slate-500">No participants in this contingent.</td></tr>
                     )}
                   </tbody>
                 </table>
