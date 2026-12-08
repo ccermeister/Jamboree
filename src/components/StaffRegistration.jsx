@@ -1,6 +1,8 @@
 import React, { useRef, useState } from 'react';
 import { Check, FileSpreadsheet, Pencil, Printer, Save, Search, Trash2, Upload, X, XCircle } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
+import jamboreeLogo from '../assets/jamboree-logo.png';
+import bspLogo from '../assets/bsp-logo.png';
 
 const STAFF_HEADERS = ['name', 'designation', 'id no.'];
 
@@ -706,26 +708,48 @@ export default function StaffRegistration({
             </div>
 
             <div className="car-pass-print-card flex min-h-[26rem] flex-col items-center justify-between rounded-xl border-4 border-[#115E34] bg-white px-6 py-7 text-center">
-              <div>
-                <p className="text-sm font-bold uppercase tracking-[0.3em] text-[#115E34]">BSP Agusan Council</p>
-                <h3 className="mt-3 text-4xl font-black uppercase tracking-wide text-slate-900">Car Pass</h3>
+              <div className="car-pass-header flex w-full items-center justify-between gap-3">
+                <img
+                  src={jamboreeLogo}
+                  alt="2026 Council-Wide Scouts Jamboree Logo"
+                  className="car-pass-logo h-20 w-20 shrink-0 object-contain sm:h-24 sm:w-24"
+                />
+                <div className="min-w-0 flex-1 text-center">
+                  <p className="car-pass-council text-sm font-bold uppercase tracking-[0.26em] text-[#115E34] sm:text-base">
+                    BSP Agusan Council
+                  </p>
+                  <h3 className="car-pass-title mt-1.5 text-3xl font-black uppercase tracking-wide text-slate-900 sm:text-4xl">
+                    Car Pass
+                  </h3>
+                </div>
+                <img
+                  src={bspLogo}
+                  alt="Boy Scouts of the Philippines Logo"
+                  className="car-pass-logo h-20 w-20 shrink-0 object-contain sm:h-24 sm:w-24"
+                />
               </div>
-              <div className="my-5">
-                <p className="text-2xl font-bold text-slate-900">{carPassMember.fullName}</p>
-                <p className="mt-1 text-lg text-slate-700">{carPassMember.designation}</p>
-                <p className="mt-2 font-mono text-lg font-semibold text-slate-800">{carPassMember.idNumber}</p>
+              <div className="car-pass-member-info my-4 w-full">
+                <p className="car-pass-member-name text-3xl font-black tracking-tight text-slate-900 sm:text-4xl">
+                  {carPassMember.fullName}
+                </p>
+                <p className="car-pass-member-designation mt-1.5 text-xl font-semibold text-slate-700 sm:text-2xl">
+                  {carPassMember.designation}
+                </p>
+                <p className="car-pass-member-id mt-2 font-mono text-xl font-bold tracking-wider text-slate-800 sm:text-2xl">
+                  {carPassMember.idNumber}
+                </p>
               </div>
               {carPassMember.carPassIssued ? (
                 <div className="flex flex-col items-center">
                   <QRCodeSVG
                     value={carPassLookupUrl.toString()}
-                    size={420}
+                    size={512}
                     level="M"
-                    includeMargin
+                    marginSize={1}
                     title={`Staff lookup QR code for ${carPassMember.fullName}`}
-                    className="h-64 w-64"
+                    className="car-pass-qr-svg h-72 w-72 sm:h-80 sm:w-80"
                   />
-                  <p className="mt-3 text-sm font-semibold uppercase tracking-wide text-slate-700">
+                  <p className="car-pass-scan-note mt-3 text-sm font-semibold uppercase tracking-wide text-slate-700">
                     {carPassMember.carPassDeactivated
                       ? 'Scan to see that this pass is deactivated'
                       : 'Scan to look up this staff member'}

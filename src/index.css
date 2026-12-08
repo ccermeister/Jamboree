@@ -13,7 +13,7 @@
 @media print {
   @page car-pass-print {
     size: 8.5in 11in;
-    margin: 0.3in;
+    margin: 0.25in;
   }
 
   @page cash-advance-print {
@@ -90,6 +90,13 @@
     padding: 3px !important;
   }
 
+  html:has(body.printing-car-pass-modal),
+  body.printing-car-pass-modal {
+    height: 10.2in !important;
+    max-height: 10.2in !important;
+    overflow: hidden !important;
+  }
+
   body.printing-car-pass-modal #car-pass-modal-overlay,
   body.printing-car-pass-modal #car-pass-modal-overlay *,
   body.printing-car-pass-modal #printable-car-pass,
@@ -138,14 +145,57 @@
     min-height: 0 !important;
     border-width: 5px !important;
     border-radius: 0 !important;
-    padding: 0.3in !important;
+    padding: 0.25in !important;
   }
 
+  body.printing-car-pass-modal #printable-car-pass .car-pass-logo {
+    width: 1.35in !important;
+    height: 1.35in !important;
+  }
+
+  body.printing-car-pass-modal #printable-car-pass .car-pass-council {
+    font-size: 13pt !important;
+    letter-spacing: 0.25em !important;
+  }
+
+  body.printing-car-pass-modal #printable-car-pass .car-pass-title {
+    font-size: 36pt !important;
+    line-height: 1.05 !important;
+    margin-top: 4pt !important;
+  }
+
+  body.printing-car-pass-modal #printable-car-pass .car-pass-member-info {
+    margin: 0.12in 0 !important;
+  }
+
+  body.printing-car-pass-modal #printable-car-pass .car-pass-member-name {
+    font-size: 36pt !important;
+    line-height: 1.1 !important;
+  }
+
+  body.printing-car-pass-modal #printable-car-pass .car-pass-member-designation {
+    font-size: 22pt !important;
+    line-height: 1.2 !important;
+    margin-top: 5pt !important;
+  }
+
+  body.printing-car-pass-modal #printable-car-pass .car-pass-member-id {
+    font-size: 22pt !important;
+    line-height: 1.2 !important;
+    margin-top: 6pt !important;
+  }
+
+  body.printing-car-pass-modal #printable-car-pass .car-pass-qr-svg,
   body.printing-car-pass-modal #printable-car-pass svg {
-    width: 5.25in !important;
-    height: 5.25in !important;
-    max-width: 80vw;
-    max-height: 80vw;
+    width: 5.85in !important;
+    height: 5.85in !important;
+    max-width: 100%;
+    max-height: none;
+  }
+
+  body.printing-car-pass-modal #printable-car-pass .car-pass-scan-note {
+    font-size: 11pt !important;
+    margin-top: 8pt !important;
   }
 
   #printable-crv-voucher, #printable-crv-voucher *,
