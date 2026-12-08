@@ -35,7 +35,6 @@ export async function loadJamboreeData(profile) {
     cashAdvanceReimbursementsResult,
     cashAdvanceHistoryResult,
     auditLogsResult,
-    operationsExpensesResult,
     palaroRatesResult,
     palaroRegistrationsResult,
     palaroRegistrationGroupsResult,
@@ -62,7 +61,6 @@ export async function loadJamboreeData(profile) {
     client.from('cash_advance_reimbursements').select('*').order('created_at', { ascending: false }),
     client.from('cash_advance_history').select('*').order('created_at', { ascending: false }),
     client.from('audit_logs').select('*').order('created_at', { ascending: false }).limit(200),
-    client.from('operations_expenses').select('*').order('expense_date', { ascending: false }),
     client.from('palaro_fee_rates').select('category, amount').order('category'),
     client.from('palaro_registrations').select('*').order('created_at', { ascending: false }),
     client.from('palaro_registration_groups').select('*').order('created_at', { ascending: false }),
@@ -90,7 +88,6 @@ export async function loadJamboreeData(profile) {
   const cashAdvanceReimbursementsRows = unwrap(cashAdvanceReimbursementsResult);
   const cashAdvanceHistoryRows = unwrap(cashAdvanceHistoryResult);
   const auditLogsRows = unwrap(auditLogsResult);
-  const operationsExpensesRows = unwrap(operationsExpensesResult);
   const palaroRatesRows = unwrap(palaroRatesResult);
   const palaroRegistrationsRows = unwrap(palaroRegistrationsResult);
   const palaroRegistrationGroupsRows = unwrap(palaroRegistrationGroupsResult);
@@ -401,16 +398,6 @@ export async function loadJamboreeData(profile) {
       action: log.action,
       details: typeof log.details === 'string' ? log.details : JSON.stringify(log.details || ''),
     })),
-    operationsExpenses: operationsExpensesRows.map((expense) => ({
-      id: expense.id,
-      expenseDate: expense.expense_date,
-      description: expense.description,
-      referenceNumber: expense.reference_number || '',
-      amount: Number(expense.amount),
-      status: expense.status,
-      voidReason: expense.void_reason || '',
-      createdAt: expense.created_at,
-    })),
   };
 }
 
@@ -614,24 +601,6 @@ export async function voidExternalFund(fundId, { actorId, reason }) {
     voided_by: actorId,
     void_reason: reason.trim() || null,
   }).eq('id', fundId).eq('status', 'active').select().single());
-}
-
-export async function createOperationsExpense({ expenseDate, description, referenceNumber, amount }) {
-  const client = requireSupabase();
-  return unwrap(await client.from('operations_expenses').insert({
-    expense_date: expenseDate,
-    description: description.trim(),
-    reference_number: referenceNumber.trim() || null,
-    amount,
-  }).select().single());
-}
-
-export async function voidOperationsExpense(expenseId, reason) {
-  const client = requireSupabase();
-  return unwrap(await client.rpc('void_operations_expense', {
-    p_expense_id: expenseId,
-    p_reason: reason.trim(),
-  }));
 }
 
 export async function saveJamboreeStatus(status) {

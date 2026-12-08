@@ -169,7 +169,6 @@ export default function App() {
   const [cashAdvanceTransactions, setCashAdvanceTransactions] = useState([]);
   const [cashAdvanceReimbursements, setCashAdvanceReimbursements] = useState([]);
   const [cashAdvanceHistory, setCashAdvanceHistory] = useState([]);
-  const [operationsExpenses, setOperationsExpenses] = useState([]);
   const [auditLogs, setAuditLogs] = useState([
     { id: 1, timestamp: '2026-11-14 08:30:12', actor: 'System Administrator', action: 'SYSTEM_INIT', details: 'Initialized 2026 Council-wide Scouts Jamboree workspace' },
   ]);
@@ -237,7 +236,6 @@ export default function App() {
     setCashAdvanceTransactions(data.cashAdvanceTransactions);
     setCashAdvanceReimbursements(data.cashAdvanceReimbursements);
     setCashAdvanceHistory(data.cashAdvanceHistory);
-    setOperationsExpenses(data.operationsExpenses);
     setAuditLogs(data.auditLogs);
     return data;
   };
@@ -611,14 +609,6 @@ export default function App() {
       verifiedCashAdvanceExpenses,
     };
   }, [participants, palaroRegistrations, registrationCollections, donations, externalFunds, accounts, advances, cashAdvanceTransactions]);
-
-  const totalParticipantBankCollections = metrics.totalCollected + metrics.palaroRegistrationAmount;
-  const totalOperationsFunding = totalParticipantBankCollections + metrics.totalCouncilFunds;
-  const directOperationsExpenses = operationsExpenses
-    .filter((expense) => expense.status === 'active')
-    .reduce((sum, expense) => sum + expense.amount, 0);
-  const totalOperationsExpenses = directOperationsExpenses + metrics.verifiedCashAdvanceExpenses;
-  const netOperationsActivity = totalOperationsFunding - totalOperationsExpenses;
 
   const pendingAdvanceApprovals = !isLocked && ['Finance Admin', 'System Administrator'].includes(activeRole)
     ? advances.filter((advance) => advance.status === 'Pending').length
@@ -2669,34 +2659,22 @@ export default function App() {
                 registrationPayments={registrationPayments}
                 externalFunds={externalFunds}
                 liquidations={liquidations}
-                donations={donations}
-                operationsExpenses={operationsExpenses}
-                activeRole={activeRole}
-                isLocked={isLocked}
-                onAudit={logAudit}
-                onRefresh={refreshWorkspace}
-                notify={notify}
               />
               <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-4">
                 <h2 className="font-bold text-slate-800 text-base">Jamboree Statement of Cash Receipts & Disbursements</h2>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
                   <div className="p-4 bg-slate-50 rounded-lg border border-slate-200 space-y-2">
                     <div className="font-bold text-emerald-900">CASH INFLOWS</div>
-                    <div className="flex justify-between"><span>Participant Bank Collections:</span><span className="font-mono">{formatPHP(totalParticipantBankCollections)}</span></div>
+                    <div className="flex justify-between"><span>Registration Fee Collections:</span><span className="font-mono">{formatPHP(metrics.totalCollected)}</span></div>
                     <div className="flex justify-between"><span>Council Funds:</span><span className="font-mono">{formatPHP(metrics.totalCouncilFunds)}</span></div>
-                    <div className="flex justify-between font-semibold border-t pt-2"><span>Pooled Operations Funding:</span><span className="font-mono">{formatPHP(totalOperationsFunding)}</span></div>
                     <div className="flex justify-between"><span>External Donation Funds:</span><span className="font-mono">{formatPHP(metrics.totalExternalDonationFunds)}</span></div>
                     <div className="flex justify-between"><span>Segregated Monetary Donations:</span><span className="font-mono">{formatPHP(metrics.totalDonations)}</span></div>
-                    <div className="flex justify-between font-bold border-t pt-2"><span>Total Inflows:</span><span className="font-mono">{formatPHP(totalOperationsFunding + metrics.totalExternalDonationFunds + metrics.totalDonations)}</span></div>
+                    <div className="flex justify-between font-bold border-t pt-2"><span>Total Inflows:</span><span className="font-mono">{formatPHP(metrics.totalCollected + metrics.totalCouncilFunds + metrics.totalExternalDonationFunds + metrics.totalDonations)}</span></div>
                   </div>
                   <div className="p-4 bg-slate-50 rounded-lg border border-slate-200 space-y-2">
-                    <div className="font-bold text-rose-900">OPERATIONS EXPENSES & ADVANCES</div>
-                    <div className="flex justify-between"><span>Direct Operations Expenses:</span><span className="font-mono">{formatPHP(directOperationsExpenses)}</span></div>
-                    <div className="flex justify-between"><span>Verified Cash Advance Expenses:</span><span className="font-mono">{formatPHP(metrics.verifiedCashAdvanceExpenses)}</span></div>
-                    <div className="flex justify-between font-semibold border-t pt-2"><span>Total Operations Expenses:</span><span className="font-mono">{formatPHP(totalOperationsExpenses)}</span></div>
-                    <div className="flex justify-between"><span>Cash Advances Released (separate movement):</span><span className="font-mono">{formatPHP(metrics.releasedCashAdvances)}</span></div>
-                    <div className="flex justify-between"><span>Cash Returned from Advances:</span><span className="font-mono">{formatPHP(metrics.returnedCashAdvances)}</span></div>
-                    <div className="flex justify-between font-bold border-t pt-2"><span>Net Operations Activity:</span><span className="font-mono">{formatPHP(netOperationsActivity)}</span></div>
+                    <div className="font-bold text-rose-900">OUTFLOWS & ADVANCES</div>
+                    <div className="flex justify-between"><span>Approved / Released Cash Advances:</span><span className="font-mono">{formatPHP(metrics.releasedAdvances)}</span></div>
+                    <div className="flex justify-between font-bold border-t pt-2"><span>Net Ending Cash Position:</span><span className="font-mono">{formatPHP(metrics.totalCash)}</span></div>
                   </div>
                 </div>
               </div>
