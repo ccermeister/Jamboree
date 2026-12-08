@@ -1466,7 +1466,22 @@ export default function App() {
                       <h3 className="mt-1 font-bold text-slate-900">{result.full_name}</h3>
                       <p className="mt-1 font-mono text-sm text-slate-700">{result.id_number}</p>
                       {result.record_type !== 'Participant' ? (
-                        <p className="mt-2 text-sm text-slate-600">{result.designation}</p>
+                        <>
+                          <p className="mt-2 text-sm text-slate-600">{result.designation}</p>
+                          {result.record_type === 'Staff' && (
+                            <p className={`mt-3 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold uppercase tracking-wide ${
+                              result.car_pass_issued
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : 'bg-slate-100 text-slate-600'
+                            }`}>
+                              {result.car_pass_issued ? (
+                                <><CheckCircle2 className="h-4 w-4" /> Active Car Pass</>
+                              ) : (
+                                <><XCircle className="h-4 w-4" /> No Active Car Pass</>
+                              )}
+                            </p>
+                          )}
+                        </>
                       ) : (
                         <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1 text-sm">
                           {result.category && <><dt className="text-slate-500">Section</dt><dd className="text-slate-800">{result.category}</dd></>}
