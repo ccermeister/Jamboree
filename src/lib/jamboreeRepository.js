@@ -194,6 +194,8 @@ export async function loadJamboreeData(profile) {
       scoutParticipantCodes: pass.scout_participant_codes || [],
       carPassIssued: pass.car_pass_issued,
       restrictionExempt: pass.restriction_exempt,
+      validFrom: pass.valid_from,
+      validUntil: pass.valid_until,
       issuedAt: pass.issued_at,
     })),
     palaroCollections: palaroRegistrationsRows.reduce((sum, registration) => sum + Number(registration.fee_snapshot), 0),
@@ -532,6 +534,15 @@ export async function setAccompanyingAdultRestrictionExempt(passId, isExempt) {
   return unwrap(await client.rpc('set_accompanying_adult_restriction_exempt', {
     p_pass_id: passId,
     p_is_exempt: isExempt,
+  }));
+}
+
+export async function setAccompanyingAdultCarPassValidity(passId, validFrom, validUntil) {
+  const client = requireSupabase();
+  return unwrap(await client.rpc('set_accompanying_adult_car_pass_validity', {
+    p_pass_id: passId,
+    p_valid_from: validFrom,
+    p_valid_until: validUntil,
   }));
 }
 

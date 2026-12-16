@@ -39,6 +39,7 @@ import {
   saveStaffMembers,
   issueStaffCarPass,
   issueAccompanyingAdultCarPass,
+  setAccompanyingAdultCarPassValidity,
   setAccompanyingAdultRestrictionExempt,
   setStaffCarPassDeactivated,
   saveServiceTeamMembers,
@@ -506,6 +507,8 @@ export default function App() {
     scoutParticipantCodes: pass.scout_participant_codes || [],
     carPassIssued: pass.car_pass_issued,
     restrictionExempt: pass.restriction_exempt,
+    validFrom: pass.valid_from,
+    validUntil: pass.valid_until,
     issuedAt: pass.issued_at,
   });
 
@@ -542,6 +545,17 @@ export default function App() {
       isExempt ? 'ADULT_CAR_PASS_RESTRICTION_LIFTED' : 'ADULT_CAR_PASS_RESTRICTION_RESTORED',
       `${isExempt ? 'Lifted' : 'Restored'} time restriction for car pass ${adultPass.passCode}`,
     );
+    return adultPass;
+  };
+
+  const handleAccompanyingAdultValidity = async (passId, validFrom, validUntil) => {
+    if (activeRole !== 'System Administrator') {
+      throw new Error('Only a System Administrator can change accompanying adult Car Pass validity hours.');
+    }
+    const savedPass = await setAccompanyingAdultCarPassValidity(passId, validFrom, validUntil);
+    const adultPass = mapAccompanyingAdultPass(savedPass);
+    setAccompanyingAdultCarPasses((current) => current.map((pass) => pass.id === passId ? adultPass : pass));
+    await logAudit('ADULT_CAR_PASS_VALIDITY_UPDATED', `Updated validity hours for car pass ${adultPass.passCode}`);
     return adultPass;
   };
 
@@ -1637,9 +1651,9 @@ export default function App() {
                               ) : result.car_pass_restriction_exempt ? (
                                 <><CheckCircle2 className="h-4 w-4" /> Time Restriction Lifted by Administrator</>
                               ) : result.car_pass_restricted ? (
-                                <><Clock3 className="h-4 w-4" /> Not Valid Now · Restricted 8:00 AM–6:00 PM</>
+                                <><Clock3 className="h-4 w-4" /> Not Valid Now · Outside valid hours</>
                               ) : (
-                                <><CheckCircle2 className="h-4 w-4" /> Valid Now · Allowed 6:00 PM–8:00 AM</>
+                                <><CheckCircle2 className="h-4 w-4" /> Valid Now · {result.designation}</>
                               )}
                             </p>
                           )}
@@ -1926,6 +1940,7 @@ export default function App() {
               onCreate={handleAccompanyingAdultCreate}
               onIssue={handleAccompanyingAdultIssue}
               onSetRestrictionExempt={handleAccompanyingAdultRestriction}
+              onSetValidity={handleAccompanyingAdultValidity}
             />
           )}
           {activeTab === 'safeFromHarm' && canManageStaff && (
