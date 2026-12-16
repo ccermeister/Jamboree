@@ -278,4 +278,60 @@
   #printable-contingent-registration td {
     padding: 4px !important;
   }
+  #printable-palaro-registration,
+  #printable-palaro-registration * {
+    visibility: visible;
+  }
+  body:has(#palaro-registration-modal) #root > div {
+    display: block !important;
+    min-height: 0 !important;
+  }
+  body:has(#palaro-registration-modal) #root > div > * {
+    display: none !important;
+  }
+  body:has(#palaro-registration-modal) > #palaro-registration-modal {
+    display: block !important;
+    position: static !important;
+    width: auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+    background: transparent !important;
+  }
+  #palaro-registration-modal > section {
+    display: block !important;
+    position: static !important;
+    width: auto !important;
+    max-width: none !important;
+    max-height: none !important;
+    overflow: visible !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+  #printable-palaro-registration {
+    box-sizing: border-box;
+    position: static !important;
+    width: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    background: white !important;
+  }
+  #printable-palaro-registration header,
+  #printable-palaro-registration tr {
+    break-inside: avoid;
+  }
+  #printable-palaro-registration thead {
+    display: table-header-group;
+  }
+  #printable-palaro-registration .overflow-x-auto {
+    overflow: visible !important;
+  }
+  #printable-palaro-registration table {
+    min-width: 0 !important;
+    font-size: 8pt;
+  }
+  #printable-palaro-registration th,
+  #printable-palaro-registration td {
+    padding: 4px !important;
+  }
 }

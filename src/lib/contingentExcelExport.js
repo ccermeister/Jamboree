@@ -118,6 +118,83 @@ export async function buildContingentExcelBuffer({
   return workbook.xlsx.writeBuffer();
 }
 
+export async function buildPalaroRegistrationExcelBuffer({ group, participants, settings }) {
+  const excelModule = await import('exceljs');
+  const ExcelJS = excelModule.default || excelModule;
+  const workbook = new ExcelJS.Workbook();
+  workbook.creator = 'BSP Agusan Council Jamboree System';
+  workbook.created = new Date();
+
+  const summarySheet = workbook.addWorksheet('Registration Summary');
+  [
+    ['Boy Scouts of the Philippines - Agusan Council'],
+    [settings.jamboreeName],
+    [settings.venue],
+    ['Kid and Kab Scouts Palaro Registration'],
+    [],
+    ['Registration No.', group.refNo],
+    ['Division', group.division],
+    ['District', group.district],
+    ['Payment Method', group.paymentMethod],
+    ['Payment Reference', group.paymentReference || ''],
+    ['Registration Date', group.registrationDate || ''],
+    ['Participants', participants.length],
+    ['Total Collected', participants.reduce((sum, participant) => sum + Number(participant.fee || 0), 0)],
+  ].forEach((row) => summarySheet.addRow(row));
+  summarySheet.columns = [{ width: 24 }, { width: 44 }];
+  summarySheet.getRow(1).font = { bold: true };
+  summarySheet.getRow(4).font = { bold: true };
+
+  const participantsSheet = workbook.addWorksheet('Participants');
+  participantsSheet.columns = [
+    { header: 'Participant ID', width: 22 },
+    { header: 'Full Name', width: 30 },
+    { header: 'School / Unit', width: 30 },
+    { header: 'Section', width: 22 },
+    { header: 'Age', width: 10 },
+    { header: 'Gender', width: 14 },
+    { header: 'Fee', width: 14 },
+    { header: 'QR Code', width: 18 },
+  ];
+  participantsSheet.getRow(1).font = { bold: true };
+  participantsSheet.getRow(1).height = 24;
+  participantsSheet.getRow(1).alignment = { vertical: 'middle' };
+
+  const qrEntries = await Promise.all(participants.map(async (participant) => {
+    const lookupUrl = buildParticipantLookupUrl(participant.participantCode);
+    const dataUrl = await QRCode.toDataURL(lookupUrl, {
+      width: 240,
+      margin: 1,
+      errorCorrectionLevel: 'M',
+    });
+    return { participant, lookupUrl, dataUrl };
+  }));
+
+  qrEntries.forEach(({ participant, lookupUrl, dataUrl }, index) => {
+    const row = participantsSheet.addRow([
+      participant.participantCode,
+      participant.fullName,
+      participant.school || '',
+      participant.category,
+      participant.age ?? '',
+      participant.sex || '',
+      participant.fee,
+      '',
+    ]);
+    row.height = 80;
+    row.alignment = { vertical: 'middle' };
+    const imageId = workbook.addImage({ base64: dataUrl, extension: 'png' });
+    participantsSheet.addImage(imageId, {
+      tl: { col: 7.15, row: index + 1.08 },
+      ext: { width: 92, height: 92 },
+      editAs: 'oneCell',
+      hyperlinks: { hyperlink: lookupUrl, tooltip: `Look up ${participant.fullName} (${participant.participantCode})` },
+    });
+  });
+
+  return workbook.xlsx.writeBuffer();
+}
+
 export function triggerExcelDownload(buffer, filename) {
   const blob = new Blob([buffer], {
     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',

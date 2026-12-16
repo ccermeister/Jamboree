@@ -44,6 +44,7 @@ import {
   saveRegistrationRates,
   savePalaroRates,
   saveTokenCategory,
+  updatePalaroRegistrationGroup,
   updateRegistrationGroup,
   writeAuditLog,
   searchRegistrationId,
@@ -163,6 +164,7 @@ export default function App() {
   const [palaroRegistrationGroups, setPalaroRegistrationGroups] = useState([]);
   const [palaroCollections, setPalaroCollections] = useState(0);
   const [palaroRegistrationBusy, setPalaroRegistrationBusy] = useState(false);
+  const [palaroGroupEditBusy, setPalaroGroupEditBusy] = useState(false);
   const [palaroRatesBusy, setPalaroRatesBusy] = useState(false);
   const [externalFunds, setExternalFunds] = useState([]);
   const [cashAvailableEntries, setCashAvailableEntries] = useState([]);
@@ -1070,6 +1072,36 @@ export default function App() {
       notify(`Palaro registration was not saved: ${error.message}`, 'error');
     } finally {
       setPalaroRegistrationBusy(false);
+    }
+  };
+
+  const handleSavePalaroGroup = async (group, changes) => {
+    if (activeRole !== 'System Administrator') {
+      notify('Access denied: only a System Administrator can edit Palaro registrations.', 'error');
+      return false;
+    }
+    if (isLocked) {
+      notify('Jamboree is Archived. Registrations are locked.', 'error');
+      return false;
+    }
+
+    setPalaroGroupEditBusy(true);
+    try {
+      await updatePalaroRegistrationGroup({ groupId: group.id, ...changes });
+      notify(`${group.refNo} updated.`);
+      try {
+        await refreshWorkspace();
+      } catch (error) {
+        console.error('Palaro registration was updated, but workspace refresh failed:', error);
+        notify(`Changes were saved, but the workspace could not refresh: ${error.message}`, 'error');
+      }
+      return true;
+    } catch (error) {
+      console.error('Unable to update Palaro registration:', error);
+      notify(`Palaro registration was not updated: ${error.message}`, 'error');
+      return false;
+    } finally {
+      setPalaroGroupEditBusy(false);
     }
   };
 
@@ -2499,7 +2531,10 @@ export default function App() {
               isLocked={isLocked}
               registrationBusy={palaroRegistrationBusy}
               ratesBusy={palaroRatesBusy}
+              groupEditBusy={palaroGroupEditBusy}
+              settings={settings}
               onRegister={handlePalaroRegister}
+              onSaveGroup={handleSavePalaroGroup}
               onSaveRates={handleSavePalaroRates}
             />
           )}

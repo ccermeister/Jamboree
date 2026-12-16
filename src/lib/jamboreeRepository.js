@@ -62,7 +62,7 @@ export async function loadJamboreeData(profile) {
     client.from('cash_advance_history').select('*').order('created_at', { ascending: false }),
     client.from('audit_logs').select('*').order('created_at', { ascending: false }).limit(200),
     client.from('palaro_fee_rates').select('category, amount').order('category'),
-    client.from('palaro_registrations').select('*').order('created_at', { ascending: false }),
+    client.from('palaro_registrations').select('*').is('archived_at', null).order('created_at', { ascending: false }),
     client.from('palaro_registration_groups').select('*').order('created_at', { ascending: false }),
     client.from('staff_members').select('id_number, full_name, designation, car_pass_issued, car_pass_deactivated').order('full_name'),
     client.from('service_team_members').select('id_number, full_name, designation').order('full_name'),
@@ -423,8 +423,12 @@ export async function registerContingent({ division, district, school, bankRefer
 
 export async function searchRegistrationId(idNumber) {
   const client = requireSupabase();
-  return unwrap(await client.rpc('search_registration_id', {
+  const results = unwrap(await client.rpc('search_registration_id', {
     p_id_number: idNumber.trim(),
+  }));
+  if (results?.length) return results;
+  return unwrap(await client.rpc('lookup_palaro_participant', {
+    p_participant_code: idNumber.trim(),
   }));
 }
 
@@ -541,6 +545,27 @@ export async function updateRegistrationGroup({
     p_district: district,
     p_school: school,
     p_bank_reference: bankReference,
+    p_participants: participants.map((participant) => ({
+      id: participant.dbId || null,
+      fullName: participant.fullName,
+      age: Number(participant.age),
+      sex: participant.sex,
+      category: participant.category,
+      school: participant.school || null,
+    })),
+  }));
+}
+
+export async function updatePalaroRegistrationGroup({
+  groupId, division, district, paymentMethod, paymentReference, participants,
+}) {
+  const client = requireSupabase();
+  return unwrap(await client.rpc('update_palaro_registration_group', {
+    p_group_id: groupId,
+    p_division: division,
+    p_district: district,
+    p_payment_method: paymentMethod,
+    p_payment_reference: paymentReference,
     p_participants: participants.map((participant) => ({
       id: participant.dbId || null,
       fullName: participant.fullName,
