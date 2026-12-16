@@ -34,7 +34,7 @@ export default function SafeFromHarm({ names, onAdd, onDelete }) {
       setName('');
       setNotice({
         type: 'success',
-        text: `${fullName} was added. They will be flagged in staff and service team rosters but may still be registered as a participant.`,
+        text: `${fullName} was added. They will be flagged in staff and service team rosters and shown with a warning in participant rosters and ID lookup. They may still participate.`,
       });
     } catch (error) {
       setNotice({ type: 'error', text: error.message || 'Unable to add the name.' });
@@ -61,7 +61,7 @@ export default function SafeFromHarm({ names, onAdd, onDelete }) {
       <header>
         <h2 className="text-lg font-bold text-slate-900">Safe From Harm</h2>
         <p className="mt-1 text-sm text-slate-500">
-          Names on this roster are flagged if they are added to staff or service team records. They may still participate.
+          Names on this roster are flagged in staff and service team records and shown with a warning in participant rosters and ID lookup. They may still participate.
         </p>
       </header>
 

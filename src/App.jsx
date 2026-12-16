@@ -1221,6 +1221,16 @@ export default function App() {
   };
 
   const canManageStaff = ['System Administrator', 'Registration Personnel'].includes(activeRole);
+  const safeFromHarmNameSet = useMemo(() => new Set(
+    safeFromHarmNames.map((entry) => String(entry.fullName || '')
+      .normalize('NFKC')
+      .trim()
+      .replace(/\s+/g, ' ')
+      .toLocaleLowerCase()),
+  ), [safeFromHarmNames]);
+  const isSafeFromHarmName = (fullName) => safeFromHarmNameSet.has(
+    String(fullName || '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase(),
+  );
   const navItems = [
     { id: 'dashboard', label: 'Executive Dashboard', icon: LayoutDashboard },
     { id: 'registration', label: 'Registrations & Contingents', icon: Users },
@@ -1511,8 +1521,22 @@ export default function App() {
                   {idLookupResults.map((result) => (
                     <article key={`${result.record_type}-${result.id_number}`} className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-4">
                       <div className="text-xs font-semibold uppercase tracking-wide text-emerald-800">{result.record_type}</div>
-                      <h3 className="mt-1 font-bold text-slate-900">{result.full_name}</h3>
+                      <h3 className="mt-1 flex items-center gap-2 font-bold text-slate-900">
+                        {result.full_name}
+                        {result.safe_from_harm && (
+                          <ShieldAlert
+                            className="h-5 w-5 shrink-0 text-amber-700"
+                            aria-label="Scouts Safe From Harm violation ongoing"
+                            title="Scouts Safe From Harm violation ongoing"
+                          />
+                        )}
+                      </h3>
                       <p className="mt-1 font-mono text-sm text-slate-700">{result.id_number}</p>
+                      {result.safe_from_harm && (
+                        <p role="status" className="mt-3 flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-950">
+                          <ShieldAlert className="h-4 w-4 shrink-0" /> Scouts Safe From Harm violation: Ongoing
+                        </p>
+                      )}
                       {result.record_type !== 'Participant' ? (
                         <>
                           <p className="mt-2 text-sm text-slate-600">{result.designation}</p>
@@ -2482,7 +2506,16 @@ export default function App() {
                                       return (
                                         <div key={participant.id} className="grid grid-cols-2 md:grid-cols-5 gap-2 text-xs">
                                           <span className="font-mono font-semibold text-emerald-800">{participant.id}</span>
-                                          <span className="font-medium text-slate-900">{participant.fullName}</span>
+                                          <span className="flex items-center gap-1.5 font-medium text-slate-900">
+                                            {participant.fullName}
+                                            {isSafeFromHarmName(participant.fullName) && (
+                                              <ShieldAlert
+                                                className="h-4 w-4 shrink-0 text-amber-700"
+                                                aria-label="Scouts Safe From Harm violation ongoing"
+                                                title="Scouts Safe From Harm violation ongoing"
+                                              />
+                                            )}
+                                          </span>
                                           <span>{participant.category}</span>
                                           <span className="font-mono">{formatPHP(participant.feeSnapshot)} fee · {formatPHP(participant.paidAmount)} paid</span>
                                           <span className={`font-semibold ${
@@ -3031,7 +3064,18 @@ export default function App() {
                     {viewingGroupParticipants.map((participant) => (
                       <tr key={participant.id}>
                         <td className="px-3 py-2 font-mono text-xs">{participant.id}</td>
-                        <td className="px-3 py-2 font-medium">{participant.fullName}</td>
+                        <td className="px-3 py-2 font-medium">
+                          <span className="inline-flex items-center gap-1.5">
+                            {participant.fullName}
+                            {isSafeFromHarmName(participant.fullName) && (
+                              <ShieldAlert
+                                className="h-4 w-4 shrink-0 text-amber-700"
+                                aria-label="Scouts Safe From Harm violation ongoing"
+                                title="Scouts Safe From Harm violation ongoing"
+                              />
+                            )}
+                          </span>
+                        </td>
                         <td className="px-3 py-2">{participant.school || viewingGroup.school || '—'}</td>
                         <td className="px-3 py-2">{participant.category}</td>
                         <td className="px-3 py-2 text-right">{participant.age ?? '—'}</td>
