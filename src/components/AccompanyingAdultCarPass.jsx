@@ -78,8 +78,8 @@ export default function AccompanyingAdultCarPass({
 
   const submitAdult = async (event) => {
     event.preventDefault();
-    if (!fullName.trim() || !vehiclePlate.trim() || selectedScoutCodes.length === 0) {
-      setNotice({ type: 'error', text: 'Enter the adult name and vehicle plate, then select at least one scout.' });
+    if (!fullName.trim() || !vehiclePlate.trim()) {
+      setNotice({ type: 'error', text: 'Enter the adult name and vehicle plate.' });
       return;
     }
 
@@ -184,7 +184,7 @@ export default function AccompanyingAdultCarPass({
       <form onSubmit={submitAdult} className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
         <div>
           <h3 className="font-bold text-slate-800">Register Accompanying Adult</h3>
-          <p className="mt-1 text-xs text-slate-500">Connect the adult to one or more active scout registrations.</p>
+          <p className="mt-1 text-xs text-slate-500">Link active scout registrations when known. Scout selection is optional.</p>
         </div>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <label className="text-xs font-semibold text-slate-600">Adult full name
@@ -200,7 +200,7 @@ export default function AccompanyingAdultCarPass({
 
         <div className="grid gap-4 lg:grid-cols-[minmax(16rem,0.8fr)_minmax(0,1.2fr)]">
           <div>
-            <label className="text-xs font-semibold text-slate-600">Find scouts
+            <label className="text-xs font-semibold text-slate-600">Find scouts (optional)
               <div className="relative mt-1">
                 <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
                 <input value={scoutQuery} onChange={(event) => setScoutQuery(event.target.value)} placeholder="Search name, participant ID, or school" className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-3 text-sm font-normal" />
@@ -236,7 +236,7 @@ export default function AccompanyingAdultCarPass({
                   </span>
                 );
               })}
-              {selectedScoutCodes.length === 0 && <p className="text-xs text-slate-500">Choose at least one scout.</p>}
+              {selectedScoutCodes.length === 0 && <p className="text-xs text-slate-500">No scouts linked.</p>}
             </div>
           </div>
         </div>
@@ -282,7 +282,9 @@ export default function AccompanyingAdultCarPass({
                   <td className="px-4 py-3 font-mono text-xs">{adult.vehiclePlate}</td>
                   <td className="px-4 py-3">
                     <div className="flex max-w-64 flex-wrap gap-1">
-                      {adult.scoutParticipantCodes.map((code) => <span key={code} className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px]">{code}</span>)}
+                      {adult.scoutParticipantCodes.length > 0
+                        ? adult.scoutParticipantCodes.map((code) => <span key={code} className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px]">{code}</span>)
+                        : <span className="text-xs text-slate-400">None linked</span>}
                     </div>
                   </td>
                   <td className="px-4 py-3">

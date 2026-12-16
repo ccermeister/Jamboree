@@ -8,7 +8,7 @@ CREATE TABLE public.accompanying_adult_car_passes (
   full_name TEXT NOT NULL CHECK (LENGTH(BTRIM(full_name)) BETWEEN 1 AND 160),
   contact_number TEXT,
   vehicle_plate TEXT NOT NULL CHECK (LENGTH(BTRIM(vehicle_plate)) BETWEEN 1 AND 32),
-  scout_participant_codes TEXT[] NOT NULL CHECK (CARDINALITY(scout_participant_codes) > 0),
+  scout_participant_codes TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
   car_pass_issued BOOLEAN NOT NULL DEFAULT FALSE,
   restriction_exempt BOOLEAN NOT NULL DEFAULT FALSE,
   issued_at TIMESTAMPTZ,
@@ -55,11 +55,7 @@ BEGIN
      OR LENGTH(BTRIM(p_vehicle_plate)) > 32 THEN
     RAISE EXCEPTION 'Enter the adult name and vehicle plate.';
   END IF;
-  IF p_scout_participant_codes IS NULL OR CARDINALITY(p_scout_participant_codes) = 0 THEN
-    RAISE EXCEPTION 'Select at least one scout this adult is accompanying.';
-  END IF;
-
-  SELECT ARRAY_AGG(DISTINCT UPPER(BTRIM(code)) ORDER BY UPPER(BTRIM(code)))
+  SELECT COALESCE(ARRAY_AGG(DISTINCT UPPER(BTRIM(code)) ORDER BY UPPER(BTRIM(code))), ARRAY[]::TEXT[])
   INTO v_codes
   FROM UNNEST(p_scout_participant_codes) AS selected(code)
   WHERE NULLIF(BTRIM(code), '') IS NOT NULL;
