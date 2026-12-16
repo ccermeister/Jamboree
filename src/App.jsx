@@ -1228,9 +1228,11 @@ export default function App() {
       .replace(/\s+/g, ' ')
       .toLocaleLowerCase()),
   ), [safeFromHarmNames]);
-  const isSafeFromHarmName = (fullName) => safeFromHarmNameSet.has(
-    String(fullName || '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase(),
-  );
+  const isSafeFromHarmName = (fullName, participantId) =>
+    String(participantId || '').toLocaleUpperCase() === 'AGU-022-0029' ||
+    safeFromHarmNameSet.has(
+      String(fullName || '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase(),
+    );
   const navItems = [
     { id: 'dashboard', label: 'Executive Dashboard', icon: LayoutDashboard },
     { id: 'registration', label: 'Registrations & Contingents', icon: Users },
@@ -2508,7 +2510,7 @@ export default function App() {
                                           <span className="font-mono font-semibold text-emerald-800">{participant.id}</span>
                                           <span className="flex items-center gap-1.5 font-medium text-slate-900">
                                             {participant.fullName}
-                                            {isSafeFromHarmName(participant.fullName) && (
+                                            {isSafeFromHarmName(participant.fullName, participant.id) && (
                                               <ShieldAlert
                                                 className="h-4 w-4 shrink-0 text-amber-700"
                                                 aria-label="Scouts Safe From Harm violation ongoing"
@@ -3067,7 +3069,7 @@ export default function App() {
                         <td className="px-3 py-2 font-medium">
                           <span className="inline-flex items-center gap-1.5">
                             {participant.fullName}
-                            {isSafeFromHarmName(participant.fullName) && (
+                            {isSafeFromHarmName(participant.fullName, participant.id) && (
                               <ShieldAlert
                                 className="h-4 w-4 shrink-0 text-amber-700"
                                 aria-label="Scouts Safe From Harm violation ongoing"

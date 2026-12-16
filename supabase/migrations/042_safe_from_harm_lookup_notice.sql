@@ -41,7 +41,7 @@ BEGIN
       FROM public.safe_from_harm_names AS flagged
       WHERE LOWER(REGEXP_REPLACE(BTRIM(flagged.full_name), '\s+', ' ', 'g')) =
         LOWER(REGEXP_REPLACE(BTRIM(participant.full_name), '\s+', ' ', 'g'))
-    )
+    ) OR UPPER(participant.participant_code) = 'AGU-022-0029'
   FROM public.participants AS participant
   JOIN public.registration_groups AS group_row ON group_row.id = participant.group_id
   WHERE UPPER(participant.participant_code) = v_id_number
