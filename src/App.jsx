@@ -2,7 +2,7 @@ import React, { useState, useMemo, useRef, useEffect } from 'react';
 import {
   LayoutDashboard, Users, Receipt, HeartHandshake, Award,
   Banknote, FileCheck2, Landmark, FileBarChart2, Settings, ShieldAlert,
-  Search, Plus, Printer, CheckCircle2, XCircle, AlertTriangle, Bell,
+  Search, Plus, Printer, CheckCircle2, XCircle, AlertTriangle, Bell, Car, Clock3,
   Upload, Download, Menu, ChevronLeft, ChevronRight, Lock, Unlock, RefreshCw, Eye, FileText
 } from 'lucide-react';
 import {
@@ -24,8 +24,10 @@ import PalaroRegistration from './components/PalaroRegistration';
 import StaffRegistration from './components/StaffRegistration';
 import CashAvailableManagement from './components/CashAvailableManagement';
 import SafeFromHarm from './components/SafeFromHarm';
+import AccompanyingAdultCarPass from './components/AccompanyingAdultCarPass';
 import {
   addSafeFromHarmName,
+  createAccompanyingAdultCarPass,
   archiveRegistrationGroup,
   deleteStaffMember,
   deleteServiceTeamMember,
@@ -36,6 +38,8 @@ import {
   resetJamboreeRecords,
   saveStaffMembers,
   issueStaffCarPass,
+  issueAccompanyingAdultCarPass,
+  setAccompanyingAdultRestrictionExempt,
   setStaffCarPassDeactivated,
   saveServiceTeamMembers,
   updateStaffMember,
@@ -148,6 +152,7 @@ export default function App() {
   const [idLookupMessage, setIdLookupMessage] = useState('');
   const [idLookupBusy, setIdLookupBusy] = useState(false);
   const initialLookupHandled = useRef(false);
+  const [adultPassLookupQuery, setAdultPassLookupQuery] = useState('');
 
   const [settings, setSettings] = useState(INITIAL_SETTINGS);
   const [rates, setRates] = useState(INITIAL_RATES);
@@ -156,6 +161,7 @@ export default function App() {
   const [participants, setParticipants] = useState(INITIAL_PARTICIPANTS);
   const [staffMembers, setStaffMembers] = useState([]);
   const [serviceTeamMembers, setServiceTeamMembers] = useState([]);
+  const [accompanyingAdultCarPasses, setAccompanyingAdultCarPasses] = useState([]);
   const [safeFromHarmNames, setSafeFromHarmNames] = useState([]);
   const [registrationCollections, setRegistrationCollections] = useState(0);
   const [registrationPayments, setRegistrationPayments] = useState([]);
@@ -230,6 +236,7 @@ export default function App() {
     setParticipants(data.participants);
     setStaffMembers(data.staffMembers);
     setServiceTeamMembers(data.serviceTeamMembers);
+    setAccompanyingAdultCarPasses(data.accompanyingAdultCarPasses || []);
     setSafeFromHarmNames(data.safeFromHarmNames);
     setRegistrationCollections(data.registrationCollections);
     setRegistrationPayments(data.registrationPayments);
@@ -398,12 +405,21 @@ export default function App() {
     const matchesStaffOrService =
       staffMembers.some((member) => member.idNumber.toLocaleLowerCase() === normalizedQuery) ||
       serviceTeamMembers.some((member) => member.idNumber.toLocaleLowerCase() === normalizedQuery);
+    const matchesAdultPass = accompanyingAdultCarPasses.some(
+      (adult) => adult.passCode.toLocaleLowerCase() === normalizedQuery,
+    );
+
+    if (matchesAdultPass) {
+      setAdultPassLookupQuery(query);
+      setActiveTab('adultCarPass');
+      return;
+    }
 
     if (matchesParticipant || !matchesStaffOrService) {
       setScoutSearchTerm(query);
       setActiveTab('scoutSearch');
     }
-  }, [authLoading, session, workspaceLoading, profile, participants, staffMembers, serviceTeamMembers]);
+  }, [authLoading, session, workspaceLoading, profile, participants, staffMembers, serviceTeamMembers, accompanyingAdultCarPasses]);
 
   const handleStaffImport = async (members) => {
     if (!['System Administrator', 'Registration Personnel'].includes(activeRole)) {
@@ -479,6 +495,54 @@ export default function App() {
       isDeactivated ? 'STAFF_CAR_PASS_DEACTIVATED' : 'STAFF_CAR_PASS_REACTIVATED',
       `${isDeactivated ? 'Deactivated' : 'Reactivated'} car pass for staff ${idNumber}`,
     );
+  };
+
+  const mapAccompanyingAdultPass = (pass) => ({
+    id: pass.id,
+    passCode: pass.pass_code,
+    fullName: pass.full_name,
+    contactNumber: pass.contact_number || '',
+    vehiclePlate: pass.vehicle_plate,
+    scoutParticipantCodes: pass.scout_participant_codes || [],
+    carPassIssued: pass.car_pass_issued,
+    restrictionExempt: pass.restriction_exempt,
+    issuedAt: pass.issued_at,
+  });
+
+  const handleAccompanyingAdultCreate = async (details) => {
+    if (!['System Administrator', 'Registration Personnel'].includes(activeRole)) {
+      throw new Error('Only Registration Personnel or a System Administrator can register accompanying adults.');
+    }
+    const savedPass = await createAccompanyingAdultCarPass(details);
+    const adultPass = mapAccompanyingAdultPass(savedPass);
+    setAccompanyingAdultCarPasses((current) => [adultPass, ...current]);
+    await logAudit('ACCOMPANYING_ADULT_REGISTERED', `Registered accompanying adult ${adultPass.passCode}`);
+    return adultPass;
+  };
+
+  const handleAccompanyingAdultIssue = async (passId) => {
+    if (!['System Administrator', 'Registration Personnel'].includes(activeRole)) {
+      throw new Error('Only Registration Personnel or a System Administrator can issue adult car passes.');
+    }
+    const savedPass = await issueAccompanyingAdultCarPass(passId);
+    const adultPass = mapAccompanyingAdultPass(savedPass);
+    setAccompanyingAdultCarPasses((current) => current.map((pass) => pass.id === passId ? adultPass : pass));
+    await logAudit('ACCOMPANYING_ADULT_CAR_PASS_ISSUED', `Issued car pass ${adultPass.passCode}`);
+    return adultPass;
+  };
+
+  const handleAccompanyingAdultRestriction = async (passId, isExempt) => {
+    if (activeRole !== 'System Administrator') {
+      throw new Error('Only a System Administrator can lift or restore the adult car-pass time restriction.');
+    }
+    const savedPass = await setAccompanyingAdultRestrictionExempt(passId, isExempt);
+    const adultPass = mapAccompanyingAdultPass(savedPass);
+    setAccompanyingAdultCarPasses((current) => current.map((pass) => pass.id === passId ? adultPass : pass));
+    await logAudit(
+      isExempt ? 'ADULT_CAR_PASS_RESTRICTION_LIFTED' : 'ADULT_CAR_PASS_RESTRICTION_RESTORED',
+      `${isExempt ? 'Lifted' : 'Restored'} time restriction for car pass ${adultPass.passCode}`,
+    );
+    return adultPass;
   };
 
   const handleStaffDelete = async (idNumber) => {
@@ -1240,6 +1304,7 @@ export default function App() {
     { id: 'scoutSearch', label: 'Scout Search', icon: Search },
     { id: 'staff', label: 'Staff Registration', icon: Users },
     { id: 'serviceTeam', label: 'Service Team Registration', icon: Users },
+    { id: 'adultCarPass', label: 'Accompanying Adult Car Pass', icon: Car },
     { id: 'safeFromHarm', label: 'Safe From Harm', icon: ShieldAlert },
     { id: 'cashAvailable', label: 'Total Funds Available', icon: Banknote },
     { id: 'externalFunds', label: 'External Funds', icon: Landmark },
@@ -1247,7 +1312,7 @@ export default function App() {
     { id: 'advances', label: 'Cash Advances & Liquidations', icon: Banknote },
     { id: 'reports', label: 'Financial Reports', icon: FileBarChart2 },
     { id: 'settings', label: 'Jamboree & Audit Setup', icon: Settings },
-  ].filter((item) => !['staff', 'serviceTeam', 'safeFromHarm'].includes(item.id) || canManageStaff);
+  ].filter((item) => !['staff', 'serviceTeam', 'adultCarPass', 'safeFromHarm'].includes(item.id) || canManageStaff);
 
   const filteredGroups = groups.filter((group) => {
     const groupParticipants = participants.filter((participant) => participant.groupId === group.id);
@@ -1491,7 +1556,7 @@ export default function App() {
           <section className="w-full space-y-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
             <div>
               <div className="text-xs font-bold uppercase tracking-widest text-emerald-800">Registration lookup</div>
-              <h2 className="mt-1 text-xl font-bold text-slate-900">Find a participant, staff, or service team member</h2>
+              <h2 className="mt-1 text-xl font-bold text-slate-900">Find a participant, staff member, service team member, or accompanying adult</h2>
               <p className="mt-2 text-sm text-slate-500">Search using the ID number issued during registration. Include the letters and dashes.</p>
             </div>
             <form onSubmit={handleIdLookup} className="space-y-3">
@@ -1501,7 +1566,7 @@ export default function App() {
                   type="search"
                   value={idLookupQuery}
                   onChange={(event) => setIdLookupQuery(event.target.value)}
-                  placeholder="e.g. AGU-001-0001 or BSP-AC-1101001"
+                  placeholder="e.g. AGU-001-0001, AAD-000001, or BSP-AC-1101001"
                   className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-100"
                   maxLength={64}
                 />
@@ -1556,6 +1621,25 @@ export default function App() {
                                 <><XCircle className="h-4 w-4" /> Car Pass Deactivated</>
                               ) : (
                                 <><XCircle className="h-4 w-4" /> No Active Car Pass</>
+                              )}
+                            </p>
+                          )}
+                          {result.record_type === 'Accompanying Adult' && (
+                            <p className={`mt-3 inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-bold ${
+                              !result.car_pass_issued
+                                ? 'bg-slate-100 text-slate-700'
+                                : result.car_pass_restricted
+                                  ? 'bg-rose-100 text-rose-800'
+                                  : 'bg-emerald-100 text-emerald-800'
+                            }`}>
+                              {!result.car_pass_issued ? (
+                                <><XCircle className="h-4 w-4" /> Car Pass Not Issued</>
+                              ) : result.car_pass_restriction_exempt ? (
+                                <><CheckCircle2 className="h-4 w-4" /> Time Restriction Lifted by Administrator</>
+                              ) : result.car_pass_restricted ? (
+                                <><Clock3 className="h-4 w-4" /> Not Valid Now · Restricted 8:00 AM–6:00 PM</>
+                              ) : (
+                                <><CheckCircle2 className="h-4 w-4" /> Valid Now · Allowed 6:00 PM–8:00 AM</>
                               )}
                             </p>
                           )}
@@ -1831,6 +1915,17 @@ export default function App() {
               pluralLabel="service team members"
               sheetNames={['Service Team', 'Support Staff', 'Support Staf']}
               sheetDisplayName="Service Team"
+            />
+          )}
+          {activeTab === 'adultCarPass' && canManageStaff && (
+            <AccompanyingAdultCarPass
+              adults={accompanyingAdultCarPasses}
+              participants={participants}
+              isAdministrator={activeRole === 'System Administrator'}
+              lookupQuery={adultPassLookupQuery}
+              onCreate={handleAccompanyingAdultCreate}
+              onIssue={handleAccompanyingAdultIssue}
+              onSetRestrictionExempt={handleAccompanyingAdultRestriction}
             />
           )}
           {activeTab === 'safeFromHarm' && canManageStaff && (

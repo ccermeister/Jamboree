@@ -41,6 +41,7 @@ export async function loadJamboreeData(profile) {
     staffMembersResult,
     serviceTeamMembersResult,
     safeFromHarmNamesResult,
+    accompanyingAdultCarPassesResult,
   ] = await Promise.all([
     client.from('jamboree_settings').select('*').eq('id', 1).single(),
     client.from('fee_rates').select('category, amount'),
@@ -67,6 +68,7 @@ export async function loadJamboreeData(profile) {
     client.from('staff_members').select('id_number, full_name, designation, car_pass_issued, car_pass_deactivated').order('full_name'),
     client.from('service_team_members').select('id_number, full_name, designation').order('full_name'),
     client.from('safe_from_harm_names').select('id, full_name').order('full_name'),
+    client.from('accompanying_adult_car_passes').select('*').order('created_at', { ascending: false }),
   ]);
 
   const settings = unwrap(settingsResult);
@@ -94,6 +96,7 @@ export async function loadJamboreeData(profile) {
   const staffMembersRows = unwrap(staffMembersResult);
   const serviceTeamMembersRows = unwrap(serviceTeamMembersResult);
   const safeFromHarmNamesRows = unwrap(safeFromHarmNamesResult);
+  const accompanyingAdultCarPassRows = unwrap(accompanyingAdultCarPassesResult);
   const palaroRegistrations = palaroRegistrationsRows.map((registration) => ({
     id: registration.participant_code || registration.id,
     dbId: registration.id,
@@ -181,6 +184,17 @@ export async function loadJamboreeData(profile) {
     safeFromHarmNames: safeFromHarmNamesRows.map((entry) => ({
       id: entry.id,
       fullName: entry.full_name,
+    })),
+    accompanyingAdultCarPasses: accompanyingAdultCarPassRows.map((pass) => ({
+      id: pass.id,
+      passCode: pass.pass_code,
+      fullName: pass.full_name,
+      contactNumber: pass.contact_number || '',
+      vehiclePlate: pass.vehicle_plate,
+      scoutParticipantCodes: pass.scout_participant_codes || [],
+      carPassIssued: pass.car_pass_issued,
+      restrictionExempt: pass.restriction_exempt,
+      issuedAt: pass.issued_at,
     })),
     palaroCollections: palaroRegistrationsRows.reduce((sum, registration) => sum + Number(registration.fee_snapshot), 0),
     registrationPayments: [
@@ -492,6 +506,33 @@ export async function setStaffCarPassDeactivated(idNumber, isDeactivated) {
   }).eq('id_number', idNumber).eq('car_pass_issued', true).select(
     'id_number, car_pass_issued, car_pass_deactivated',
   ).single());
+}
+
+export async function createAccompanyingAdultCarPass({
+  fullName, contactNumber, vehiclePlate, scoutParticipantCodes,
+}) {
+  const client = requireSupabase();
+  return unwrap(await client.rpc('create_accompanying_adult_car_pass', {
+    p_full_name: fullName.trim(),
+    p_contact_number: contactNumber.trim() || null,
+    p_vehicle_plate: vehiclePlate.trim().toLocaleUpperCase(),
+    p_scout_participant_codes: scoutParticipantCodes,
+  }));
+}
+
+export async function issueAccompanyingAdultCarPass(passId) {
+  const client = requireSupabase();
+  return unwrap(await client.rpc('issue_accompanying_adult_car_pass', {
+    p_pass_id: passId,
+  }));
+}
+
+export async function setAccompanyingAdultRestrictionExempt(passId, isExempt) {
+  const client = requireSupabase();
+  return unwrap(await client.rpc('set_accompanying_adult_restriction_exempt', {
+    p_pass_id: passId,
+    p_is_exempt: isExempt,
+  }));
 }
 
 export async function deleteStaffMember(idNumber) {
