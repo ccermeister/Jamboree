@@ -2,13 +2,8 @@ import React, { useState, useMemo, useRef, useEffect } from 'react';
 import {
   LayoutDashboard, Users, Receipt, HeartHandshake, Award,
   Banknote, FileCheck2, Landmark, FileBarChart2, Settings, ShieldAlert,
-<<<<<<< HEAD
-  Search, Plus, Printer, CheckCircle2, XCircle, AlertTriangle, Bell,
-  Upload, Download, Menu, ChevronLeft, ChevronRight, Lock, Unlock, RefreshCw, Eye, FileText, X
-=======
   Search, Plus, Printer, CheckCircle2, XCircle, AlertTriangle, Bell, Car, Clock3,
-  Upload, Download, Menu, ChevronLeft, ChevronRight, Lock, Unlock, RefreshCw, Eye, FileText
->>>>>>> 35330646a528bedfe3caa18e806b249fb43de9d4
+  Upload, Download, Menu, ChevronLeft, ChevronRight, Lock, Unlock, RefreshCw, Eye, FileText, X
 } from 'lucide-react';
 import {
   PieChart, Pie, Cell, ResponsiveContainer, Tooltip
@@ -863,11 +858,18 @@ export default function App() {
     );
     if (unpaid.length === 0) return;
 
+    const maxPayable = Number(
+      unpaid
+        .reduce((sum, participant) => sum + Math.max(participant.feeSnapshot - participant.paidAmount, 0), 0)
+        .toFixed(2),
+    );
     setContingentPaymentDraft({
       groupId: group.id,
       groupRefNo: group.refNo,
       school: group.school,
       participants: unpaid,
+      maxPayable,
+      payableAmount: String(maxPayable),
       paymentMethod: 'Bank Transfer',
       referenceNumber: group.bankReference || '',
       remarks: '',
@@ -895,7 +897,14 @@ export default function App() {
       return notify('Access denied: only System Administrator, Registration Personnel, or Collection Personnel can record registration payments.', 'error');
     }
 
-    const { groupRefNo, participants: unpaidParticipants, paymentMethod, referenceNumber, remarks } = contingentPaymentDraft;
+    const { groupRefNo, participants: unpaidParticipants, maxPayable, payableAmount, paymentMethod, referenceNumber, remarks } = contingentPaymentDraft;
+    const parsedPayable = Number(payableAmount);
+    if (!Number.isFinite(parsedPayable) || parsedPayable <= 0) {
+      return notify('Enter a payable amount greater than zero.', 'error');
+    }
+    if (parsedPayable > maxPayable + 0.001) {
+      return notify(`Payable amount cannot exceed ${formatPHP(maxPayable)}.`, 'error');
+    }
     if (paymentMethod !== 'Cash' && !referenceNumber.trim()) {
       return notify('Enter a payment reference number for non-cash payments.', 'error');
     }
@@ -904,6 +913,7 @@ export default function App() {
     try {
       const result = await recordContingentPayments({
         participantIds: unpaidParticipants.map((participant) => participant.dbId).filter(Boolean),
+        payableAmount: parsedPayable,
         paymentMethod,
         referenceNumber,
         remarks,
@@ -2089,7 +2099,7 @@ export default function App() {
                                     onClick={() => openContingentFromReceivable(entry.group, entry.unpaidParticipants)}
                                     className="rounded-lg bg-[#115E34] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#0A361E]"
                                   >
-                                    {canRecordContingentPayments && !isLocked ? 'Open & Mark Paid' : 'View Contingent'}
+                                    {canRecordContingentPayments && !isLocked ? 'Open & Pay Balance' : 'View Contingent'}
                                   </button>
                                 </div>
                               </li>
@@ -2851,7 +2861,7 @@ export default function App() {
                                       )}
                                       className="rounded border border-amber-500 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-100"
                                     >
-                                      Mark Paid
+                                      Pay Balance
                                     </button>
                                   )}
                                   <button
@@ -2924,7 +2934,7 @@ export default function App() {
                                                 onClick={() => openContingentFromReceivable(group, [participant])}
                                                 className="rounded border border-amber-500 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-900 hover:bg-amber-100"
                                               >
-                                                Mark Paid
+                                                Pay Balance
                                               </button>
                                             )}
                                           </span>
@@ -3489,7 +3499,23 @@ export default function App() {
                     </button>
                   </div>
 
-                  <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                    <label className="text-xs font-semibold text-slate-700">
+                      Payable Amount (₱) *
+                      <input
+                        type="number"
+                        min="0.01"
+                        max={contingentPaymentDraft.maxPayable}
+                        step="0.01"
+                        value={contingentPaymentDraft.payableAmount}
+                        onChange={(event) => setContingentPaymentDraft((current) => ({
+                          ...current,
+                          payableAmount: event.target.value,
+                        }))}
+                        required
+                        className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm font-normal"
+                      />
+                    </label>
                     <label className="text-xs font-semibold text-slate-700">
                       Payment Method
                       <select
@@ -3541,7 +3567,7 @@ export default function App() {
                       className="inline-flex items-center gap-2 rounded-lg bg-[#115E34] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0A361E] disabled:opacity-60"
                     >
                       <CheckCircle2 className="h-4 w-4" />
-                      {contingentPaymentBusy ? 'Saving payment…' : 'Confirm Mark Paid'}
+                      {contingentPaymentBusy ? 'Saving payment…' : 'Confirm Payment'}
                     </button>
                   </div>
                 </form>
@@ -3607,7 +3633,7 @@ export default function App() {
                                 onClick={() => openContingentPaymentForm(viewingGroup, [participant])}
                                 className="rounded border border-amber-500 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-900 hover:bg-amber-100 print:hidden"
                               >
-                                Mark Paid
+                                Pay Balance
                               </button>
                             )}
                           </div>
@@ -3631,7 +3657,7 @@ export default function App() {
                   className="mr-auto flex items-center gap-2 rounded-lg border border-amber-500 bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-60"
                 >
                   <CheckCircle2 className="h-4 w-4" />
-                  Mark Balance Paid ({formatPHP(viewingGroupFees - viewingGroupPaid)})
+                  Pay Balance ({formatPHP(viewingGroupFees - viewingGroupPaid)})
                 </button>
               )}
               <button

@@ -827,6 +827,7 @@ export async function resetJamboreeRecords() {
 
 export async function recordContingentPayments({
   participantIds,
+  payableAmount = null,
   paymentMethod = 'Bank Transfer',
   referenceNumber = '',
   remarks = '',
@@ -853,30 +854,56 @@ export async function recordContingentPayments({
     return totals;
   }, new Map());
 
+  const participantsById = new Map(participantRows.map((row) => [row.id, row]));
+  const unpaidEntries = ids
+    .map((id) => participantsById.get(id))
+    .filter(Boolean)
+    .map((participant) => {
+      const paidSoFar = paidTotals.get(participant.id) || 0;
+      const balance = Number((Number(participant.fee_snapshot) - paidSoFar).toFixed(2));
+      return balance > 0 ? { id: participant.id, balance } : null;
+    })
+    .filter(Boolean);
+
+  if (unpaidEntries.length === 0) {
+    throw new Error('All selected participants are already fully paid.');
+  }
+
+  const totalRemaining = Number(
+    unpaidEntries.reduce((sum, entry) => sum + entry.balance, 0).toFixed(2),
+  );
+  const requestedAmount = payableAmount === null || payableAmount === ''
+    ? totalRemaining
+    : Number(Number(payableAmount).toFixed(2));
+
+  if (!Number.isFinite(requestedAmount) || requestedAmount <= 0) {
+    throw new Error('Enter a payable amount greater than zero.');
+  }
+  if (requestedAmount > totalRemaining + 0.001) {
+    throw new Error(`Payable amount cannot exceed the remaining balance (${totalRemaining.toFixed(2)}).`);
+  }
+
   const paymentDate = new Date().toISOString().slice(0, 10);
   const cleanedMethod = String(paymentMethod || 'Bank Transfer').trim() || 'Bank Transfer';
   const cleanedReference = String(referenceNumber || '').trim() || null;
   const cleanedRemarks = String(remarks || '').trim() || null;
 
-  const paymentRows = participantRows
-    .map((participant) => {
-      const paidSoFar = paidTotals.get(participant.id) || 0;
-      const balance = Number((Number(participant.fee_snapshot) - paidSoFar).toFixed(2));
-      if (balance <= 0) return null;
-      return {
-        participant_id: participant.id,
-        amount: balance,
-        payment_date: paymentDate,
-        payment_method: cleanedMethod,
-        reference_number: cleanedReference,
-        remarks: cleanedRemarks,
-        recorded_by: recordedBy,
-      };
-    })
-    .filter(Boolean);
-
-  if (paymentRows.length === 0) {
-    throw new Error('All selected participants are already fully paid.');
+  let remainingToAllocate = requestedAmount;
+  const paymentRows = [];
+  for (const entry of unpaidEntries) {
+    if (remainingToAllocate <= 0) break;
+    const allocated = Number(Math.min(entry.balance, remainingToAllocate).toFixed(2));
+    if (allocated <= 0) continue;
+    paymentRows.push({
+      participant_id: entry.id,
+      amount: allocated,
+      payment_date: paymentDate,
+      payment_method: cleanedMethod,
+      reference_number: cleanedReference,
+      remarks: cleanedRemarks,
+      recorded_by: recordedBy,
+    });
+    remainingToAllocate = Number((remainingToAllocate - allocated).toFixed(2));
   }
 
   unwrap(await client.from('payments').insert(paymentRows));
