@@ -748,6 +748,65 @@ export async function resetJamboreeRecords() {
   return unwrap(await client.rpc('reset_jamboree_records'));
 }
 
+export async function recordContingentPayments({
+  participantIds,
+  paymentMethod = 'Bank Transfer',
+  referenceNumber = '',
+  remarks = '',
+  recordedBy,
+}) {
+  const client = requireSupabase();
+  const ids = [...new Set((participantIds || []).filter(Boolean))];
+  if (ids.length === 0) {
+    throw new Error('Select at least one unpaid participant.');
+  }
+  if (!recordedBy) {
+    throw new Error('Your user session could not be verified.');
+  }
+
+  const [participantsResult, paymentsResult] = await Promise.all([
+    client.from('participants').select('id, fee_snapshot').in('id', ids).is('archived_at', null),
+    client.from('payments').select('participant_id, amount').in('participant_id', ids).is('voided_at', null),
+  ]);
+
+  const participantRows = unwrap(participantsResult);
+  const existingPayments = unwrap(paymentsResult);
+  const paidTotals = existingPayments.reduce((totals, payment) => {
+    totals.set(payment.participant_id, (totals.get(payment.participant_id) || 0) + Number(payment.amount));
+    return totals;
+  }, new Map());
+
+  const paymentDate = new Date().toISOString().slice(0, 10);
+  const cleanedMethod = String(paymentMethod || 'Bank Transfer').trim() || 'Bank Transfer';
+  const cleanedReference = String(referenceNumber || '').trim() || null;
+  const cleanedRemarks = String(remarks || '').trim() || null;
+
+  const paymentRows = participantRows
+    .map((participant) => {
+      const paidSoFar = paidTotals.get(participant.id) || 0;
+      const balance = Number((Number(participant.fee_snapshot) - paidSoFar).toFixed(2));
+      if (balance <= 0) return null;
+      return {
+        participant_id: participant.id,
+        amount: balance,
+        payment_date: paymentDate,
+        payment_method: cleanedMethod,
+        reference_number: cleanedReference,
+        remarks: cleanedRemarks,
+        recorded_by: recordedBy,
+      };
+    })
+    .filter(Boolean);
+
+  if (paymentRows.length === 0) {
+    throw new Error('All selected participants are already fully paid.');
+  }
+
+  unwrap(await client.from('payments').insert(paymentRows));
+  const totalPaid = paymentRows.reduce((sum, row) => sum + Number(row.amount), 0);
+  return { count: paymentRows.length, totalPaid };
+}
+
 export async function writeAuditLog({ actorId, action, details }) {
   const client = requireSupabase();
   return unwrap(await client.from('audit_logs').insert({

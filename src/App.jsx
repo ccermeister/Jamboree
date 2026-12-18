@@ -3,7 +3,7 @@ import {
   LayoutDashboard, Users, Receipt, HeartHandshake, Award,
   Banknote, FileCheck2, Landmark, FileBarChart2, Settings, ShieldAlert,
   Search, Plus, Printer, CheckCircle2, XCircle, AlertTriangle, Bell,
-  Upload, Download, Menu, ChevronLeft, ChevronRight, Lock, Unlock, RefreshCw, Eye, FileText
+  Upload, Download, Menu, ChevronLeft, ChevronRight, Lock, Unlock, RefreshCw, Eye, FileText, X
 } from 'lucide-react';
 import {
   PieChart, Pie, Cell, ResponsiveContainer, Tooltip
@@ -45,6 +45,7 @@ import {
   savePalaroRates,
   saveTokenCategory,
   updateRegistrationGroup,
+  recordContingentPayments,
   writeAuditLog,
   searchRegistrationId,
 } from './lib/jamboreeRepository';
@@ -195,6 +196,11 @@ export default function App() {
   const [groupEditBusy, setGroupEditBusy] = useState(false);
   const [archivingGroupId, setArchivingGroupId] = useState('');
   const [excelExportBusy, setExcelExportBusy] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [contingentPaymentDraft, setContingentPaymentDraft] = useState(null);
+  const [contingentPaymentBusy, setContingentPaymentBusy] = useState(false);
+  const receivableAutoOpened = useRef(false);
+  const notificationCenterRef = useRef(null);
 
   // Registration Form
   const [regForm, setRegForm] = useState({
@@ -693,9 +699,150 @@ export default function App() {
     };
   }, [participants, palaroRegistrations, registrationCollections, donations, externalFunds, accounts, advances, cashAdvanceTransactions]);
 
-  const pendingAdvanceApprovals = !isLocked && ['Finance Admin', 'System Administrator'].includes(activeRole)
+  const canApproveAdvances = ['Finance Admin', 'System Administrator'].includes(activeRole);
+  const canRecordContingentPayments = ['System Administrator', 'Registration Personnel', 'Collection Personnel'].includes(activeRole);
+  const canViewNotifications = canApproveAdvances || canRecordContingentPayments;
+  const pendingAdvanceApprovals = !isLocked && canApproveAdvances
     ? advances.filter((advance) => advance.status === 'Pending').length
     : 0;
+  const contingentReceivables = useMemo(() => (
+    groups
+      .map((group) => {
+        const groupParticipants = participants.filter((participant) => participant.groupId === group.id);
+        const unpaidParticipants = groupParticipants.filter(
+          (participant) => participant.feeSnapshot - participant.paidAmount > 0,
+        );
+        const totalFees = groupParticipants.reduce((sum, participant) => sum + participant.feeSnapshot, 0);
+        const totalPaid = groupParticipants.reduce((sum, participant) => sum + participant.paidAmount, 0);
+        const balance = unpaidParticipants.reduce(
+          (sum, participant) => sum + Math.max(participant.feeSnapshot - participant.paidAmount, 0),
+          0,
+        );
+        return {
+          group,
+          totalFees,
+          totalPaid,
+          balance,
+          unpaidParticipants,
+        };
+      })
+      .filter((entry) => entry.balance > 0)
+  ), [groups, participants]);
+  const totalNotifications = pendingAdvanceApprovals + contingentReceivables.length;
+
+  useEffect(() => {
+    if (!session?.user?.id) {
+      receivableAutoOpened.current = false;
+      setNotificationsOpen(false);
+      return;
+    }
+    if (workspaceLoading || !profile || !canViewNotifications) return;
+
+    if (contingentReceivables.length > 0 && !receivableAutoOpened.current) {
+      receivableAutoOpened.current = true;
+      setNotificationsOpen(true);
+    } else if (contingentReceivables.length === 0) {
+      receivableAutoOpened.current = false;
+    }
+  }, [session?.user?.id, workspaceLoading, profile, canViewNotifications, contingentReceivables.length]);
+
+  useEffect(() => {
+    if (!notificationsOpen) return undefined;
+
+    const handlePointerDown = (event) => {
+      if (notificationCenterRef.current && !notificationCenterRef.current.contains(event.target)) {
+        setNotificationsOpen(false);
+      }
+    };
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') setNotificationsOpen(false);
+    };
+
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [notificationsOpen]);
+
+  const closeViewingGroupModal = () => {
+    if (contingentPaymentBusy) return;
+    setViewingGroup(null);
+    setContingentPaymentDraft(null);
+  };
+
+  const openContingentPaymentForm = (group, targetParticipants) => {
+    const unpaid = targetParticipants.filter(
+      (participant) => participant.feeSnapshot - participant.paidAmount > 0,
+    );
+    if (unpaid.length === 0) return;
+
+    setContingentPaymentDraft({
+      groupId: group.id,
+      groupRefNo: group.refNo,
+      school: group.school,
+      participants: unpaid,
+      paymentMethod: 'Bank Transfer',
+      referenceNumber: group.bankReference || '',
+      remarks: '',
+    });
+  };
+
+  const openContingentFromReceivable = (group, targetParticipants, { openPaymentForm = true } = {}) => {
+    setNotificationsOpen(false);
+    setActiveTab('registration');
+    setMobileNavOpen(false);
+    setExpandedGroupId(group.id);
+    setViewingGroup(group);
+    if (openPaymentForm && canRecordContingentPayments && !isLocked) {
+      openContingentPaymentForm(group, targetParticipants);
+    } else {
+      setContingentPaymentDraft(null);
+    }
+  };
+
+  const handleConfirmContingentPayment = async (event) => {
+    event.preventDefault();
+    if (!contingentPaymentDraft || contingentPaymentBusy) return;
+    if (isLocked) return notify('Jamboree is Archived. Transactions are locked.', 'error');
+    if (!canRecordContingentPayments) {
+      return notify('Access denied: only System Administrator, Registration Personnel, or Collection Personnel can record registration payments.', 'error');
+    }
+
+    const { groupRefNo, participants: unpaidParticipants, paymentMethod, referenceNumber, remarks } = contingentPaymentDraft;
+    if (paymentMethod !== 'Cash' && !referenceNumber.trim()) {
+      return notify('Enter a payment reference number for non-cash payments.', 'error');
+    }
+
+    setContingentPaymentBusy(true);
+    try {
+      const result = await recordContingentPayments({
+        participantIds: unpaidParticipants.map((participant) => participant.dbId).filter(Boolean),
+        paymentMethod,
+        referenceNumber,
+        remarks,
+        recordedBy: profile.id,
+      });
+      setContingentPaymentDraft(null);
+      await logAudit(
+        'REGISTRATION_PAYMENT',
+        `Marked ${result.count} participant${result.count === 1 ? '' : 's'} paid in ${groupRefNo} (${formatPHP(result.totalPaid)} via ${paymentMethod}${referenceNumber.trim() ? `; ref ${referenceNumber.trim()}` : ''})`,
+      );
+      try {
+        await refreshWorkspace();
+      } catch (refreshError) {
+        console.error('Payment was recorded, but workspace refresh failed:', refreshError);
+        return notify(`Payment of ${formatPHP(result.totalPaid)} was saved for ${groupRefNo}, but the workspace could not refresh: ${refreshError.message}`, 'error');
+      }
+      notify(`Marked ${result.count} participant${result.count === 1 ? '' : 's'} in ${groupRefNo} paid (${formatPHP(result.totalPaid)}).`);
+    } catch (error) {
+      console.error('Unable to mark contingent payment as paid:', error);
+      notify(`Unable to record payment: ${error.message}`, 'error');
+    } finally {
+      setContingentPaymentBusy(false);
+    }
+  };
 
   // Register a contingent and its roster together.
   const handleRegisterContingent = (event) => {
@@ -1696,28 +1843,133 @@ export default function App() {
           </div>
 
           <div className="flex min-w-0 items-center justify-between gap-3 sm:justify-end">
-            {['Finance Admin', 'System Administrator'].includes(activeRole) && (
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveTab('advances');
-                  setMobileNavOpen(false);
-                }}
-                aria-label={pendingAdvanceApprovals
-                  ? `${pendingAdvanceApprovals} cash advance requests need approval`
-                  : 'No pending cash advance approvals'}
-                title={pendingAdvanceApprovals
-                  ? `${pendingAdvanceApprovals} cash advance requests need approval`
-                  : 'Cash advance approvals'}
-                className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50"
-              >
-                <Bell className="h-5 w-5" aria-hidden="true" />
-                {pendingAdvanceApprovals > 0 && (
-                  <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold leading-none text-white">
-                    {pendingAdvanceApprovals > 99 ? '99+' : pendingAdvanceApprovals}
-                  </span>
+            {canViewNotifications && (
+              <div ref={notificationCenterRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => setNotificationsOpen((open) => !open)}
+                  aria-expanded={notificationsOpen}
+                  aria-haspopup="dialog"
+                  aria-label={totalNotifications
+                    ? `${totalNotifications} pending notification${totalNotifications === 1 ? '' : 's'}`
+                    : 'No pending notifications'}
+                  title={totalNotifications
+                    ? `${totalNotifications} pending notification${totalNotifications === 1 ? '' : 's'}`
+                    : 'Notifications'}
+                  className={`relative flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border text-slate-600 hover:bg-slate-50 ${
+                    contingentReceivables.length > 0
+                      ? 'border-amber-300 bg-amber-50/70 text-amber-800 hover:bg-amber-100/70'
+                      : 'border-slate-200'
+                  }`}
+                >
+                  <Bell className="h-5 w-5" aria-hidden="true" />
+                  {totalNotifications > 0 && (
+                    <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold leading-none text-white">
+                      {totalNotifications > 99 ? '99+' : totalNotifications}
+                    </span>
+                  )}
+                </button>
+
+                {notificationsOpen && (
+                  <section
+                    role="dialog"
+                    aria-label="Notifications"
+                    className="fixed left-4 right-4 top-20 z-50 max-h-[80vh] overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-2xl sm:absolute sm:left-auto sm:right-0 sm:top-12 sm:w-96"
+                  >
+                    <header className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
+                      <div>
+                        <h2 className="text-sm font-bold text-slate-900">Notifications</h2>
+                        <p className="text-xs text-slate-500">
+                          {totalNotifications > 0
+                            ? `${totalNotifications} item${totalNotifications === 1 ? '' : 's'} needing attention`
+                            : 'All caught up'}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setNotificationsOpen(false)}
+                        className="rounded-lg p-1 text-slate-500 hover:bg-slate-100"
+                        aria-label="Close notifications"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </header>
+
+                    <div className="divide-y divide-slate-100">
+                      {contingentReceivables.length > 0 && (
+                        <div className="p-4">
+                          <div className="mb-2 flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-amber-800">
+                              <AlertTriangle className="h-3.5 w-3.5" />
+                              Receivables ({contingentReceivables.length})
+                            </span>
+                            <span className="font-mono text-xs font-bold text-rose-700">
+                              {formatPHP(metrics.outstanding)}
+                            </span>
+                          </div>
+                          <ul className="space-y-2">
+                            {contingentReceivables.map((entry) => (
+                              <li key={entry.group.id} className="rounded-lg border border-amber-200 bg-amber-50/60 p-3">
+                                <div className="flex items-start justify-between gap-2">
+                                  <div className="min-w-0">
+                                    <div className="font-mono text-xs font-bold text-emerald-900">{entry.group.refNo}</div>
+                                    <div className="truncate text-sm font-semibold text-slate-900">{entry.group.school}</div>
+                                    <div className="text-xs text-slate-600">
+                                      {entry.unpaidParticipants.length} unpaid participant{entry.unpaidParticipants.length === 1 ? '' : 's'}
+                                    </div>
+                                  </div>
+                                  <div className="shrink-0 text-right">
+                                    <div className="font-mono text-sm font-bold text-rose-700">{formatPHP(entry.balance)}</div>
+                                  </div>
+                                </div>
+                                <div className="mt-2.5 flex justify-end">
+                                  <button
+                                    type="button"
+                                    onClick={() => openContingentFromReceivable(entry.group, entry.unpaidParticipants)}
+                                    className="rounded-lg bg-[#115E34] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#0A361E]"
+                                  >
+                                    {canRecordContingentPayments && !isLocked ? 'Open & Mark Paid' : 'View Contingent'}
+                                  </button>
+                                </div>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+
+                      {canApproveAdvances && pendingAdvanceApprovals > 0 && (
+                        <div className="p-4">
+                          <div className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
+                            <div>
+                              <div className="text-xs font-bold uppercase tracking-wide text-slate-700">Cash Advances</div>
+                              <div className="mt-0.5 text-sm text-slate-800">
+                                {pendingAdvanceApprovals} cash advance request{pendingAdvanceApprovals === 1 ? '' : 's'} pending approval
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setNotificationsOpen(false);
+                                setActiveTab('advances');
+                                setMobileNavOpen(false);
+                              }}
+                              className="shrink-0 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                            >
+                              Review
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      {totalNotifications === 0 && (
+                        <div className="p-6 text-center text-sm text-slate-500">
+                          No unpaid contingent receivables or pending cash advance approvals.
+                        </div>
+                      )}
+                    </div>
+                  </section>
                 )}
-              </button>
+              </div>
             )}
             <div className="min-w-0 text-left sm:text-right">
               <button
@@ -1928,9 +2180,20 @@ export default function App() {
                  <div className="text-xs font-semibold text-slate-500 uppercase">Total Registration Amount</div>
                  <div className="text-2xl font-bold text-emerald-800 mt-1">{formatPHP(metrics.totalExpected)}</div>
                  <div className="text-xs text-slate-500 mt-1">
-                   {metrics.outstanding === 0
-                     ? `Fully paid · Collected: ${formatPHP(metrics.totalCollected)}`
-                     : `Collected: ${formatPHP(metrics.totalCollected)} · Receivable: ${formatPHP(metrics.outstanding)}`}
+                   {metrics.outstanding === 0 ? (
+                     `Fully paid · Collected: ${formatPHP(metrics.totalCollected)}`
+                   ) : (
+                     <>
+                       {`Collected: ${formatPHP(metrics.totalCollected)} · `}
+                       <button
+                         type="button"
+                         onClick={() => setNotificationsOpen(true)}
+                         className="font-semibold text-amber-800 underline decoration-amber-400 underline-offset-2 hover:text-amber-950"
+                       >
+                         Receivable: {formatPHP(metrics.outstanding)}
+                       </button>
+                     </>
+                   )}
                  </div>
                 </div>
                 <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
@@ -2406,11 +2669,26 @@ export default function App() {
                               <td className="px-4 py-3 text-right font-mono">{formatPHP(totalFees - totalPaid)}</td>
                               <td className="px-4 py-3">
                                 <div className="flex items-center justify-end gap-2">
+                                  {totalFees - totalPaid > 0 && canRecordContingentPayments && !isLocked && (
+                                    <button
+                                      type="button"
+                                      onClick={() => openContingentFromReceivable(
+                                        group,
+                                        groupParticipants.filter((participant) => participant.feeSnapshot - participant.paidAmount > 0),
+                                      )}
+                                      className="rounded border border-amber-500 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+                                    >
+                                      Mark Paid
+                                    </button>
+                                  )}
                                   <button
                                     type="button"
                                     aria-label={`View registration for ${group.school}`}
                                     title="View and print registration"
-                                    onClick={() => setViewingGroup(group)}
+                                    onClick={() => {
+                                      setContingentPaymentDraft(null);
+                                      setViewingGroup(group);
+                                    }}
                                     className="rounded border border-slate-300 p-1.5 text-slate-600 hover:border-emerald-700 hover:text-emerald-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-700"
                                   >
                                     <Eye className="h-4 w-4" />
@@ -2453,10 +2731,21 @@ export default function App() {
                                           <span className="font-medium text-slate-900">{participant.fullName}</span>
                                           <span>{participant.category}</span>
                                           <span className="font-mono">{formatPHP(participant.feeSnapshot)} fee · {formatPHP(participant.paidAmount)} paid</span>
-                                          <span className={`font-semibold ${
-                                            status === 'Fully Paid' ? 'text-emerald-700' :
-                                            status === 'Partially Paid' ? 'text-amber-700' : 'text-rose-700'
-                                          }`}>{status}</span>
+                                          <span className="flex items-center gap-2">
+                                            <span className={`font-semibold ${
+                                              status === 'Fully Paid' ? 'text-emerald-700' :
+                                              status === 'Partially Paid' ? 'text-amber-700' : 'text-rose-700'
+                                            }`}>{status}</span>
+                                            {participant.feeSnapshot - participant.paidAmount > 0 && canRecordContingentPayments && !isLocked && (
+                                              <button
+                                                type="button"
+                                                onClick={() => openContingentFromReceivable(group, [participant])}
+                                                className="rounded border border-amber-500 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-900 hover:bg-amber-100"
+                                              >
+                                                Mark Paid
+                                              </button>
+                                            )}
+                                          </span>
                                         </div>
                                       );
                                     })}
@@ -2943,7 +3232,7 @@ export default function App() {
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"
           role="presentation"
           onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setViewingGroup(null);
+            if (event.target === event.currentTarget) closeViewingGroupModal();
           }}
         >
           <section
@@ -2973,8 +3262,105 @@ export default function App() {
                 <div><span className="block text-xs text-slate-500">Participants</span><span className="font-mono font-semibold">{viewingGroupParticipants.length}</span></div>
                 <div><span className="block text-xs text-slate-500">Total Fees</span><span className="font-mono font-semibold">{formatPHP(viewingGroupFees)}</span></div>
                 <div><span className="block text-xs text-slate-500">Paid</span><span className="font-mono font-semibold">{formatPHP(viewingGroupPaid)}</span></div>
-                <div><span className="block text-xs text-slate-500">Balance</span><span className="font-mono font-semibold">{formatPHP(viewingGroupFees - viewingGroupPaid)}</span></div>
+                <div>
+                  <span className="block text-xs text-slate-500">Balance</span>
+                  <span className={`font-mono font-semibold ${viewingGroupFees - viewingGroupPaid > 0 ? 'text-rose-700' : ''}`}>
+                    {formatPHP(viewingGroupFees - viewingGroupPaid)}
+                  </span>
+                </div>
               </div>
+
+              {contingentPaymentDraft && contingentPaymentDraft.groupId === viewingGroup.id && (
+                <form
+                  onSubmit={handleConfirmContingentPayment}
+                  className="mb-5 rounded-xl border border-emerald-300 bg-emerald-50/70 p-4 print:hidden"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <h4 className="text-sm font-bold text-emerald-950">
+                        Mark Contingent Receivable as Paid · {viewingGroup.refNo}
+                      </h4>
+                      <p className="mt-0.5 text-xs text-emerald-900">
+                        Recording payment for{' '}
+                        {contingentPaymentDraft.participants.length === 1
+                          ? contingentPaymentDraft.participants[0].fullName
+                          : `${contingentPaymentDraft.participants.length} unpaid participants`}
+                        {' · '}
+                        <span className="font-mono font-bold">
+                          {formatPHP(contingentPaymentDraft.participants.reduce(
+                            (sum, participant) => sum + Math.max(participant.feeSnapshot - participant.paidAmount, 0),
+                            0,
+                          ))}
+                        </span>
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={contingentPaymentBusy}
+                      onClick={() => setContingentPaymentDraft(null)}
+                      className="rounded border border-emerald-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+
+                  <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    <label className="text-xs font-semibold text-slate-700">
+                      Payment Method
+                      <select
+                        value={contingentPaymentDraft.paymentMethod}
+                        onChange={(event) => setContingentPaymentDraft((current) => ({
+                          ...current,
+                          paymentMethod: event.target.value,
+                        }))}
+                        className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal"
+                      >
+                        <option value="Bank Transfer">Bank Transfer</option>
+                        <option value="Cash">Cash</option>
+                        <option value="GCash / E-Wallet">GCash / E-Wallet</option>
+                      </select>
+                    </label>
+                    <label className="text-xs font-semibold text-slate-700">
+                      Reference Number {contingentPaymentDraft.paymentMethod === 'Cash' ? '(optional)' : '*'}
+                      <input
+                        type="text"
+                        value={contingentPaymentDraft.referenceNumber}
+                        onChange={(event) => setContingentPaymentDraft((current) => ({
+                          ...current,
+                          referenceNumber: event.target.value,
+                        }))}
+                        placeholder="e.g. Deposit slip / transfer ref"
+                        required={contingentPaymentDraft.paymentMethod !== 'Cash'}
+                        className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal"
+                      />
+                    </label>
+                    <label className="text-xs font-semibold text-slate-700">
+                      Remarks (optional)
+                      <input
+                        type="text"
+                        value={contingentPaymentDraft.remarks}
+                        onChange={(event) => setContingentPaymentDraft((current) => ({
+                          ...current,
+                          remarks: event.target.value,
+                        }))}
+                        placeholder="e.g. Paid balance for added scout"
+                        className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal"
+                      />
+                    </label>
+                  </div>
+
+                  <div className="mt-3 flex justify-end">
+                    <button
+                      type="submit"
+                      disabled={contingentPaymentBusy}
+                      className="inline-flex items-center gap-2 rounded-lg bg-[#115E34] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0A361E] disabled:opacity-60"
+                    >
+                      <CheckCircle2 className="h-4 w-4" />
+                      {contingentPaymentBusy ? 'Saving payment…' : 'Confirm Mark Paid'}
+                    </button>
+                  </div>
+                </form>
+              )}
 
               <div className="overflow-x-auto rounded-lg border border-slate-200">
                 <table className="w-full min-w-[760px] border-collapse text-left text-sm">
@@ -3013,7 +3399,23 @@ export default function App() {
                             className="mx-auto h-14 w-14 print:h-12 print:w-12"
                           />
                         </td>
-                        <td className="px-3 py-2 text-right font-mono">{formatPHP(participant.feeSnapshot - participant.paidAmount)}</td>
+                        <td className="px-3 py-2 text-right font-mono">
+                          <div className="flex items-center justify-end gap-2">
+                            <span className={participant.feeSnapshot - participant.paidAmount > 0 ? 'font-semibold text-rose-700' : ''}>
+                              {formatPHP(participant.feeSnapshot - participant.paidAmount)}
+                            </span>
+                            {participant.feeSnapshot - participant.paidAmount > 0 && canRecordContingentPayments && !isLocked && (
+                              <button
+                                type="button"
+                                disabled={contingentPaymentBusy}
+                                onClick={() => openContingentPaymentForm(viewingGroup, [participant])}
+                                className="rounded border border-amber-500 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-900 hover:bg-amber-100 print:hidden"
+                              >
+                                Mark Paid
+                              </button>
+                            )}
+                          </div>
+                        </td>
                       </tr>
                     ))}
                     {viewingGroupParticipants.length === 0 && (
@@ -3024,11 +3426,23 @@ export default function App() {
               </div>
             </div>
 
-            <footer className="flex justify-end gap-2 border-t border-slate-200 bg-slate-50 p-4 print:hidden">
+            <footer className="flex flex-wrap justify-end gap-2 border-t border-slate-200 bg-slate-50 p-4 print:hidden">
+              {viewingGroupFees - viewingGroupPaid > 0 && canRecordContingentPayments && !isLocked && (
+                <button
+                  type="button"
+                  disabled={contingentPaymentBusy}
+                  onClick={() => openContingentPaymentForm(viewingGroup, viewingGroupParticipants)}
+                  className="mr-auto flex items-center gap-2 rounded-lg border border-amber-500 bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-60"
+                >
+                  <CheckCircle2 className="h-4 w-4" />
+                  Mark Balance Paid ({formatPHP(viewingGroupFees - viewingGroupPaid)})
+                </button>
+              )}
               <button
                 type="button"
-                onClick={() => setViewingGroup(null)}
-                className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700"
+                disabled={contingentPaymentBusy}
+                onClick={closeViewingGroupModal}
+                className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 disabled:opacity-60"
               >
                 Close
               </button>
