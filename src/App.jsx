@@ -2,8 +2,13 @@ import React, { useState, useMemo, useRef, useEffect } from 'react';
 import {
   LayoutDashboard, Users, Receipt, HeartHandshake, Award,
   Banknote, FileCheck2, Landmark, FileBarChart2, Settings, ShieldAlert,
+<<<<<<< HEAD
   Search, Plus, Printer, CheckCircle2, XCircle, AlertTriangle, Bell,
   Upload, Download, Menu, ChevronLeft, ChevronRight, Lock, Unlock, RefreshCw, Eye, FileText, X
+=======
+  Search, Plus, Printer, CheckCircle2, XCircle, AlertTriangle, Bell, Car, Clock3,
+  Upload, Download, Menu, ChevronLeft, ChevronRight, Lock, Unlock, RefreshCw, Eye, FileText
+>>>>>>> 35330646a528bedfe3caa18e806b249fb43de9d4
 } from 'lucide-react';
 import {
   PieChart, Pie, Cell, ResponsiveContainer, Tooltip
@@ -24,8 +29,10 @@ import PalaroRegistration from './components/PalaroRegistration';
 import StaffRegistration from './components/StaffRegistration';
 import CashAvailableManagement from './components/CashAvailableManagement';
 import SafeFromHarm from './components/SafeFromHarm';
+import AccompanyingAdultCarPass from './components/AccompanyingAdultCarPass';
 import {
   addSafeFromHarmName,
+  createAccompanyingAdultCarPass,
   archiveRegistrationGroup,
   deleteStaffMember,
   deleteServiceTeamMember,
@@ -36,6 +43,9 @@ import {
   resetJamboreeRecords,
   saveStaffMembers,
   issueStaffCarPass,
+  issueAccompanyingAdultCarPass,
+  setAccompanyingAdultCarPassValidity,
+  setAccompanyingAdultRestrictionExempt,
   setStaffCarPassDeactivated,
   saveServiceTeamMembers,
   updateStaffMember,
@@ -44,6 +54,7 @@ import {
   saveRegistrationRates,
   savePalaroRates,
   saveTokenCategory,
+  updatePalaroRegistrationGroup,
   updateRegistrationGroup,
   recordContingentPayments,
   writeAuditLog,
@@ -148,6 +159,7 @@ export default function App() {
   const [idLookupMessage, setIdLookupMessage] = useState('');
   const [idLookupBusy, setIdLookupBusy] = useState(false);
   const initialLookupHandled = useRef(false);
+  const [adultPassLookupQuery, setAdultPassLookupQuery] = useState('');
 
   const [settings, setSettings] = useState(INITIAL_SETTINGS);
   const [rates, setRates] = useState(INITIAL_RATES);
@@ -156,6 +168,7 @@ export default function App() {
   const [participants, setParticipants] = useState(INITIAL_PARTICIPANTS);
   const [staffMembers, setStaffMembers] = useState([]);
   const [serviceTeamMembers, setServiceTeamMembers] = useState([]);
+  const [accompanyingAdultCarPasses, setAccompanyingAdultCarPasses] = useState([]);
   const [safeFromHarmNames, setSafeFromHarmNames] = useState([]);
   const [registrationCollections, setRegistrationCollections] = useState(0);
   const [registrationPayments, setRegistrationPayments] = useState([]);
@@ -164,6 +177,7 @@ export default function App() {
   const [palaroRegistrationGroups, setPalaroRegistrationGroups] = useState([]);
   const [palaroCollections, setPalaroCollections] = useState(0);
   const [palaroRegistrationBusy, setPalaroRegistrationBusy] = useState(false);
+  const [palaroGroupEditBusy, setPalaroGroupEditBusy] = useState(false);
   const [palaroRatesBusy, setPalaroRatesBusy] = useState(false);
   const [externalFunds, setExternalFunds] = useState([]);
   const [cashAvailableEntries, setCashAvailableEntries] = useState([]);
@@ -234,6 +248,7 @@ export default function App() {
     setParticipants(data.participants);
     setStaffMembers(data.staffMembers);
     setServiceTeamMembers(data.serviceTeamMembers);
+    setAccompanyingAdultCarPasses(data.accompanyingAdultCarPasses || []);
     setSafeFromHarmNames(data.safeFromHarmNames);
     setRegistrationCollections(data.registrationCollections);
     setRegistrationPayments(data.registrationPayments);
@@ -402,12 +417,21 @@ export default function App() {
     const matchesStaffOrService =
       staffMembers.some((member) => member.idNumber.toLocaleLowerCase() === normalizedQuery) ||
       serviceTeamMembers.some((member) => member.idNumber.toLocaleLowerCase() === normalizedQuery);
+    const matchesAdultPass = accompanyingAdultCarPasses.some(
+      (adult) => adult.passCode.toLocaleLowerCase() === normalizedQuery,
+    );
+
+    if (matchesAdultPass) {
+      setAdultPassLookupQuery(query);
+      setActiveTab('adultCarPass');
+      return;
+    }
 
     if (matchesParticipant || !matchesStaffOrService) {
       setScoutSearchTerm(query);
       setActiveTab('scoutSearch');
     }
-  }, [authLoading, session, workspaceLoading, profile, participants, staffMembers, serviceTeamMembers]);
+  }, [authLoading, session, workspaceLoading, profile, participants, staffMembers, serviceTeamMembers, accompanyingAdultCarPasses]);
 
   const handleStaffImport = async (members) => {
     if (!['System Administrator', 'Registration Personnel'].includes(activeRole)) {
@@ -483,6 +507,67 @@ export default function App() {
       isDeactivated ? 'STAFF_CAR_PASS_DEACTIVATED' : 'STAFF_CAR_PASS_REACTIVATED',
       `${isDeactivated ? 'Deactivated' : 'Reactivated'} car pass for staff ${idNumber}`,
     );
+  };
+
+  const mapAccompanyingAdultPass = (pass) => ({
+    id: pass.id,
+    passCode: pass.pass_code,
+    fullName: pass.full_name,
+    contactNumber: pass.contact_number || '',
+    vehiclePlate: pass.vehicle_plate,
+    scoutParticipantCodes: pass.scout_participant_codes || [],
+    carPassIssued: pass.car_pass_issued,
+    restrictionExempt: pass.restriction_exempt,
+    validFrom: pass.valid_from,
+    validUntil: pass.valid_until,
+    issuedAt: pass.issued_at,
+  });
+
+  const handleAccompanyingAdultCreate = async (details) => {
+    if (!['System Administrator', 'Registration Personnel'].includes(activeRole)) {
+      throw new Error('Only Registration Personnel or a System Administrator can register accompanying adults.');
+    }
+    const savedPass = await createAccompanyingAdultCarPass(details);
+    const adultPass = mapAccompanyingAdultPass(savedPass);
+    setAccompanyingAdultCarPasses((current) => [adultPass, ...current]);
+    await logAudit('ACCOMPANYING_ADULT_REGISTERED', `Registered accompanying adult ${adultPass.passCode}`);
+    return adultPass;
+  };
+
+  const handleAccompanyingAdultIssue = async (passId) => {
+    if (!['System Administrator', 'Registration Personnel'].includes(activeRole)) {
+      throw new Error('Only Registration Personnel or a System Administrator can issue adult car passes.');
+    }
+    const savedPass = await issueAccompanyingAdultCarPass(passId);
+    const adultPass = mapAccompanyingAdultPass(savedPass);
+    setAccompanyingAdultCarPasses((current) => current.map((pass) => pass.id === passId ? adultPass : pass));
+    await logAudit('ACCOMPANYING_ADULT_CAR_PASS_ISSUED', `Issued car pass ${adultPass.passCode}`);
+    return adultPass;
+  };
+
+  const handleAccompanyingAdultRestriction = async (passId, isExempt) => {
+    if (activeRole !== 'System Administrator') {
+      throw new Error('Only a System Administrator can lift or restore the adult car-pass time restriction.');
+    }
+    const savedPass = await setAccompanyingAdultRestrictionExempt(passId, isExempt);
+    const adultPass = mapAccompanyingAdultPass(savedPass);
+    setAccompanyingAdultCarPasses((current) => current.map((pass) => pass.id === passId ? adultPass : pass));
+    await logAudit(
+      isExempt ? 'ADULT_CAR_PASS_RESTRICTION_LIFTED' : 'ADULT_CAR_PASS_RESTRICTION_RESTORED',
+      `${isExempt ? 'Lifted' : 'Restored'} time restriction for car pass ${adultPass.passCode}`,
+    );
+    return adultPass;
+  };
+
+  const handleAccompanyingAdultValidity = async (passId, validFrom, validUntil) => {
+    if (activeRole !== 'System Administrator') {
+      throw new Error('Only a System Administrator can change accompanying adult Car Pass validity hours.');
+    }
+    const savedPass = await setAccompanyingAdultCarPassValidity(passId, validFrom, validUntil);
+    const adultPass = mapAccompanyingAdultPass(savedPass);
+    setAccompanyingAdultCarPasses((current) => current.map((pass) => pass.id === passId ? adultPass : pass));
+    await logAudit('ADULT_CAR_PASS_VALIDITY_UPDATED', `Updated validity hours for car pass ${adultPass.passCode}`);
+    return adultPass;
   };
 
   const handleStaffDelete = async (idNumber) => {
@@ -1220,6 +1305,36 @@ export default function App() {
     }
   };
 
+  const handleSavePalaroGroup = async (group, changes) => {
+    if (activeRole !== 'System Administrator') {
+      notify('Access denied: only a System Administrator can edit Palaro registrations.', 'error');
+      return false;
+    }
+    if (isLocked) {
+      notify('Jamboree is Archived. Registrations are locked.', 'error');
+      return false;
+    }
+
+    setPalaroGroupEditBusy(true);
+    try {
+      await updatePalaroRegistrationGroup({ groupId: group.id, ...changes });
+      notify(`${group.refNo} updated.`);
+      try {
+        await refreshWorkspace();
+      } catch (error) {
+        console.error('Palaro registration was updated, but workspace refresh failed:', error);
+        notify(`Changes were saved, but the workspace could not refresh: ${error.message}`, 'error');
+      }
+      return true;
+    } catch (error) {
+      console.error('Unable to update Palaro registration:', error);
+      notify(`Palaro registration was not updated: ${error.message}`, 'error');
+      return false;
+    } finally {
+      setPalaroGroupEditBusy(false);
+    }
+  };
+
   const handleSavePalaroRates = async (ratesToSave) => {
     if (activeRole !== 'System Administrator') {
       return notify('Only System Administrator can update Palaro registration prices.', 'error');
@@ -1336,6 +1451,18 @@ export default function App() {
   };
 
   const canManageStaff = ['System Administrator', 'Registration Personnel'].includes(activeRole);
+  const safeFromHarmNameSet = useMemo(() => new Set(
+    safeFromHarmNames.map((entry) => String(entry.fullName || '')
+      .normalize('NFKC')
+      .trim()
+      .replace(/\s+/g, ' ')
+      .toLocaleLowerCase()),
+  ), [safeFromHarmNames]);
+  const isSafeFromHarmName = (fullName, participantId) =>
+    String(participantId || '').toLocaleUpperCase() === 'AGU-022-0029' ||
+    safeFromHarmNameSet.has(
+      String(fullName || '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase(),
+    );
   const navItems = [
     { id: 'dashboard', label: 'Executive Dashboard', icon: LayoutDashboard },
     { id: 'registration', label: 'Registrations & Contingents', icon: Users },
@@ -1343,6 +1470,7 @@ export default function App() {
     { id: 'scoutSearch', label: 'Scout Search', icon: Search },
     { id: 'staff', label: 'Staff Registration', icon: Users },
     { id: 'serviceTeam', label: 'Service Team Registration', icon: Users },
+    { id: 'adultCarPass', label: 'Accompanying Adult Car Pass', icon: Car },
     { id: 'safeFromHarm', label: 'Safe From Harm', icon: ShieldAlert },
     { id: 'cashAvailable', label: 'Total Funds Available', icon: Banknote },
     { id: 'externalFunds', label: 'External Funds', icon: Landmark },
@@ -1350,7 +1478,7 @@ export default function App() {
     { id: 'advances', label: 'Cash Advances & Liquidations', icon: Banknote },
     { id: 'reports', label: 'Financial Reports', icon: FileBarChart2 },
     { id: 'settings', label: 'Jamboree & Audit Setup', icon: Settings },
-  ].filter((item) => !['staff', 'serviceTeam', 'safeFromHarm'].includes(item.id) || canManageStaff);
+  ].filter((item) => !['staff', 'serviceTeam', 'adultCarPass', 'safeFromHarm'].includes(item.id) || canManageStaff);
 
   const filteredGroups = groups.filter((group) => {
     const groupParticipants = participants.filter((participant) => participant.groupId === group.id);
@@ -1594,7 +1722,7 @@ export default function App() {
           <section className="w-full space-y-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
             <div>
               <div className="text-xs font-bold uppercase tracking-widest text-emerald-800">Registration lookup</div>
-              <h2 className="mt-1 text-xl font-bold text-slate-900">Find a participant, staff, or service team member</h2>
+              <h2 className="mt-1 text-xl font-bold text-slate-900">Find a participant, staff member, service team member, or accompanying adult</h2>
               <p className="mt-2 text-sm text-slate-500">Search using the ID number issued during registration. Include the letters and dashes.</p>
             </div>
             <form onSubmit={handleIdLookup} className="space-y-3">
@@ -1604,7 +1732,7 @@ export default function App() {
                   type="search"
                   value={idLookupQuery}
                   onChange={(event) => setIdLookupQuery(event.target.value)}
-                  placeholder="e.g. AGU-001-0001 or BSP-AC-1101001"
+                  placeholder="e.g. AGU-001-0001, AAD-000001, or BSP-AC-1101001"
                   className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-100"
                   maxLength={64}
                 />
@@ -1626,8 +1754,22 @@ export default function App() {
                   {idLookupResults.map((result) => (
                     <article key={`${result.record_type}-${result.id_number}`} className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-4">
                       <div className="text-xs font-semibold uppercase tracking-wide text-emerald-800">{result.record_type}</div>
-                      <h3 className="mt-1 font-bold text-slate-900">{result.full_name}</h3>
+                      <h3 className="mt-1 flex items-center gap-2 font-bold text-slate-900">
+                        {result.full_name}
+                        {result.safe_from_harm && (
+                          <ShieldAlert
+                            className="h-5 w-5 shrink-0 text-amber-700"
+                            aria-label="Scouts Safe From Harm violation ongoing"
+                            title="Scouts Safe From Harm violation ongoing"
+                          />
+                        )}
+                      </h3>
                       <p className="mt-1 font-mono text-sm text-slate-700">{result.id_number}</p>
+                      {result.safe_from_harm && (
+                        <p role="status" className="mt-3 flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-950">
+                          <ShieldAlert className="h-4 w-4 shrink-0" /> Scouts Safe From Harm violation: Ongoing
+                        </p>
+                      )}
                       {result.record_type !== 'Participant' ? (
                         <>
                           <p className="mt-2 text-sm text-slate-600">{result.designation}</p>
@@ -1645,6 +1787,25 @@ export default function App() {
                                 <><XCircle className="h-4 w-4" /> Car Pass Deactivated</>
                               ) : (
                                 <><XCircle className="h-4 w-4" /> No Active Car Pass</>
+                              )}
+                            </p>
+                          )}
+                          {result.record_type === 'Accompanying Adult' && (
+                            <p className={`mt-3 inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-bold ${
+                              !result.car_pass_issued
+                                ? 'bg-slate-100 text-slate-700'
+                                : result.car_pass_restricted
+                                  ? 'bg-rose-100 text-rose-800'
+                                  : 'bg-emerald-100 text-emerald-800'
+                            }`}>
+                              {!result.car_pass_issued ? (
+                                <><XCircle className="h-4 w-4" /> Car Pass Not Issued</>
+                              ) : result.car_pass_restriction_exempt ? (
+                                <><CheckCircle2 className="h-4 w-4" /> Time Restriction Lifted by Administrator</>
+                              ) : result.car_pass_restricted ? (
+                                <><Clock3 className="h-4 w-4" /> Not Valid Now · Outside valid hours</>
+                              ) : (
+                                <><CheckCircle2 className="h-4 w-4" /> Valid Now · {result.designation}</>
                               )}
                             </p>
                           )}
@@ -2025,6 +2186,18 @@ export default function App() {
               pluralLabel="service team members"
               sheetNames={['Service Team', 'Support Staff', 'Support Staf']}
               sheetDisplayName="Service Team"
+            />
+          )}
+          {activeTab === 'adultCarPass' && canManageStaff && (
+            <AccompanyingAdultCarPass
+              adults={accompanyingAdultCarPasses}
+              participants={participants}
+              isAdministrator={activeRole === 'System Administrator'}
+              lookupQuery={adultPassLookupQuery}
+              onCreate={handleAccompanyingAdultCreate}
+              onIssue={handleAccompanyingAdultIssue}
+              onSetRestrictionExempt={handleAccompanyingAdultRestriction}
+              onSetValidity={handleAccompanyingAdultValidity}
             />
           )}
           {activeTab === 'safeFromHarm' && canManageStaff && (
@@ -2728,7 +2901,16 @@ export default function App() {
                                       return (
                                         <div key={participant.id} className="grid grid-cols-2 md:grid-cols-5 gap-2 text-xs">
                                           <span className="font-mono font-semibold text-emerald-800">{participant.id}</span>
-                                          <span className="font-medium text-slate-900">{participant.fullName}</span>
+                                          <span className="flex items-center gap-1.5 font-medium text-slate-900">
+                                            {participant.fullName}
+                                            {isSafeFromHarmName(participant.fullName, participant.id) && (
+                                              <ShieldAlert
+                                                className="h-4 w-4 shrink-0 text-amber-700"
+                                                aria-label="Scouts Safe From Harm violation ongoing"
+                                                title="Scouts Safe From Harm violation ongoing"
+                                              />
+                                            )}
+                                          </span>
                                           <span>{participant.category}</span>
                                           <span className="font-mono">{formatPHP(participant.feeSnapshot)} fee · {formatPHP(participant.paidAmount)} paid</span>
                                           <span className="flex items-center gap-2">
@@ -2788,7 +2970,10 @@ export default function App() {
               isLocked={isLocked}
               registrationBusy={palaroRegistrationBusy}
               ratesBusy={palaroRatesBusy}
+              groupEditBusy={palaroGroupEditBusy}
+              settings={settings}
               onRegister={handlePalaroRegister}
+              onSaveGroup={handleSavePalaroGroup}
               onSaveRates={handleSavePalaroRates}
             />
           )}
@@ -3382,7 +3567,18 @@ export default function App() {
                     {viewingGroupParticipants.map((participant) => (
                       <tr key={participant.id}>
                         <td className="px-3 py-2 font-mono text-xs">{participant.id}</td>
-                        <td className="px-3 py-2 font-medium">{participant.fullName}</td>
+                        <td className="px-3 py-2 font-medium">
+                          <span className="inline-flex items-center gap-1.5">
+                            {participant.fullName}
+                            {isSafeFromHarmName(participant.fullName, participant.id) && (
+                              <ShieldAlert
+                                className="h-4 w-4 shrink-0 text-amber-700"
+                                aria-label="Scouts Safe From Harm violation ongoing"
+                                title="Scouts Safe From Harm violation ongoing"
+                              />
+                            )}
+                          </span>
+                        </td>
                         <td className="px-3 py-2">{participant.school || viewingGroup.school || '—'}</td>
                         <td className="px-3 py-2">{participant.category}</td>
                         <td className="px-3 py-2 text-right">{participant.age ?? '—'}</td>

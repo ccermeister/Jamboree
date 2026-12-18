@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Banknote, ChevronRight, Download, Plus, Trophy, Upload, Users, XCircle } from 'lucide-react';
+import { Banknote, Download, Eye, Pencil, Plus, Trophy, Upload, Users, XCircle } from 'lucide-react';
 import { formatPHP } from '../lib/utils';
+import { PalaroRegistrationEditModal, PalaroRegistrationViewModal } from './PalaroRegistrationModals';
 
 export const PALARO_CATEGORIES = ['Kid Scouts', 'Kab Scouts', 'Kawan Leader', 'Langkay Leader'];
 
@@ -20,7 +21,10 @@ export default function PalaroRegistration({
   isLocked,
   registrationBusy,
   ratesBusy,
+  groupEditBusy,
+  settings,
   onRegister,
+  onSaveGroup,
   onSaveRates,
 }) {
   const [roster, setRoster] = useState([
@@ -32,7 +36,8 @@ export default function PalaroRegistration({
     paymentReference: '',
   });
   const [importNotice, setImportNotice] = useState('');
-  const [expandedGroupId, setExpandedGroupId] = useState(null);
+  const [viewingGroup, setViewingGroup] = useState(null);
+  const [editingGroup, setEditingGroup] = useState(null);
   const rosterFileInput = useRef(null);
   const [rateDraft, setRateDraft] = useState(rates);
   const canRegister = ['System Administrator', 'Registration Personnel'].includes(activeRole);
@@ -516,79 +521,75 @@ export default function PalaroRegistration({
                 <th className="px-4 py-3">Reference</th>
                 <th className="px-4 py-3">Registered</th>
                 <th className="px-4 py-3 text-right">Collected</th>
+                <th className="px-4 py-3 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {groups.map((group) => {
-                const isExpanded = expandedGroupId === group.id;
-                return (
-                  <React.Fragment key={group.id}>
-                    <tr className="hover:bg-slate-50">
-                      <td className="px-4 py-3">
+              {groups.map((group) => (
+                <tr key={group.id} className="hover:bg-slate-50">
+                  <td className="px-4 py-3 font-mono font-semibold text-emerald-800">{group.refNo}</td>
+                  <td className="px-4 py-3 text-xs text-slate-600">
+                    <span className="block">{group.division}</span>
+                    <span className="block">{group.district}</span>
+                  </td>
+                  <td className="px-4 py-3 text-right">{group.participants.length}</td>
+                  <td className="px-4 py-3">{group.paymentMethod}</td>
+                  <td className="px-4 py-3">{group.paymentReference || '—'}</td>
+                  <td className="px-4 py-3">{formatDate(group.registrationDate)}</td>
+                  <td className="px-4 py-3 text-right font-mono font-semibold">{formatPHP(group.totalCollected)}</td>
+                  <td className="px-4 py-3">
+                    <div className="flex items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        aria-label={`View Palaro registration ${group.refNo}`}
+                        title="View and print registration"
+                        onClick={() => setViewingGroup(group)}
+                        className="rounded border border-slate-300 p-1.5 text-slate-600 hover:border-emerald-700 hover:text-emerald-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-700"
+                      ><Eye className="h-4 w-4" /></button>
+                      {isAdministrator && (
                         <button
                           type="button"
-                          aria-expanded={isExpanded}
-                          onClick={() => setExpandedGroupId(isExpanded ? null : group.id)}
-                          className="flex items-center gap-2 font-mono font-semibold text-emerald-800"
-                        >
-                          <ChevronRight className={`h-4 w-4 transition-transform ${isExpanded ? 'rotate-90' : ''}`} />
-                          {group.refNo}
-                        </button>
-                      </td>
-                      <td className="px-4 py-3 text-xs text-slate-600">
-                        <span className="block">{group.division}</span>
-                        <span className="block">{group.district}</span>
-                      </td>
-                      <td className="px-4 py-3 text-right">{group.participants.length}</td>
-                      <td className="px-4 py-3">{group.paymentMethod}</td>
-                      <td className="px-4 py-3">{group.paymentReference || '—'}</td>
-                      <td className="px-4 py-3">{formatDate(group.registrationDate)}</td>
-                      <td className="px-4 py-3 text-right font-mono font-semibold">{formatPHP(group.totalCollected)}</td>
-                    </tr>
-                    {isExpanded && (
-                      <tr>
-                        <td colSpan="7" className="bg-slate-50 p-4">
-                          <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-                            <table className="w-full min-w-[760px] text-left text-sm">
-                              <thead className="text-xs uppercase text-slate-500">
-                                <tr>
-                                  <th className="px-3 py-2">Participant ID</th>
-                                  <th className="px-3 py-2">Full Name</th>
-                                  <th className="px-3 py-2">School / Unit</th>
-                                  <th className="px-3 py-2">Section</th>
-                                  <th className="px-3 py-2 text-right">Age</th>
-                                  <th className="px-3 py-2">Gender</th>
-                                  <th className="px-3 py-2 text-right">Fee</th>
-                                </tr>
-                              </thead>
-                              <tbody className="divide-y divide-slate-100">
-                                {group.participants.map((participant) => (
-                                  <tr key={participant.dbId}>
-                                    <td className="px-3 py-2 font-mono text-xs font-semibold text-emerald-800">{participant.participantCode}</td>
-                                    <td className="px-3 py-2 font-medium text-slate-900">{participant.fullName}</td>
-                                    <td className="px-3 py-2">{participant.school || '—'}</td>
-                                    <td className="px-3 py-2">{participant.category}</td>
-                                    <td className="px-3 py-2 text-right">{participant.age}</td>
-                                    <td className="px-3 py-2">{participant.sex}</td>
-                                    <td className="px-3 py-2 text-right font-mono">{formatPHP(participant.fee)}</td>
-                                  </tr>
-                                ))}
-                              </tbody>
-                            </table>
-                          </div>
-                        </td>
-                      </tr>
-                    )}
-                  </React.Fragment>
-                );
-              })}
+                          aria-label={`Edit Palaro registration ${group.refNo}`}
+                          title="Edit registration"
+                          disabled={isLocked || groupEditBusy}
+                          onClick={() => setEditingGroup(group)}
+                          className="rounded border border-emerald-700 p-1.5 text-emerald-800 disabled:opacity-50"
+                        ><Pencil className="h-4 w-4" /></button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              ))}
               {groups.length === 0 && (
-                <tr><td colSpan="7" className="px-4 py-8 text-center text-slate-500">No Palaro registration groups yet.</td></tr>
+                <tr><td colSpan="8" className="px-4 py-8 text-center text-slate-500">No Palaro registration groups yet.</td></tr>
               )}
             </tbody>
           </table>
         </div>
       </div>
+      {viewingGroup && (
+        <PalaroRegistrationViewModal
+          group={viewingGroup}
+          settings={settings}
+          isAdministrator={isAdministrator}
+          onClose={() => setViewingGroup(null)}
+          onEdit={() => {
+            setEditingGroup(viewingGroup);
+            setViewingGroup(null);
+          }}
+        />
+      )}
+      {editingGroup && (
+        <PalaroRegistrationEditModal
+          key={editingGroup.id}
+          group={editingGroup}
+          rates={configuredRates}
+          categories={PALARO_CATEGORIES}
+          busy={groupEditBusy}
+          onClose={() => setEditingGroup(null)}
+          onSave={onSaveGroup}
+        />
+      )}
     </section>
   );
 }
