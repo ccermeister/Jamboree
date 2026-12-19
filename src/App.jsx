@@ -1562,12 +1562,6 @@ export default function App() {
     else divisions.push({ name: divisionName, value: count });
     return divisions;
   }, []).filter((division) => division.value > 0);
-  palaroRegistrations.forEach((registration) => {
-    const divisionName = registration.division.trim() || 'Unspecified Division';
-    const division = divisionBreakdown.find((item) => item.name.toLocaleLowerCase() === divisionName.toLocaleLowerCase());
-    if (division) division.value += 1;
-    else divisionBreakdown.push({ name: divisionName, value: 1 });
-  });
   const districtBreakdown = groups.reduce((districts, group) => {
     const divisionName = group.division.trim() || 'Unspecified Division';
     const districtName = group.district.trim() || 'Unspecified District';
@@ -1592,30 +1586,6 @@ export default function App() {
     });
     return districts;
   }, []).filter((district) => district.value > 0);
-  palaroRegistrations.forEach((registration) => {
-    const divisionName = registration.division.trim() || 'Unspecified Division';
-    const districtName = registration.district.trim() || 'Unspecified District';
-    let district = districtBreakdown.find((item) =>
-      item.division.toLocaleLowerCase() === divisionName.toLocaleLowerCase() &&
-      item.district.toLocaleLowerCase() === districtName.toLocaleLowerCase()
-    );
-    if (!district) {
-      district = {
-        name: `${districtName} (${divisionName})`,
-        value: 0,
-        division: divisionName,
-        district: districtName,
-        schools: [],
-      };
-      districtBreakdown.push(district);
-    }
-    district.value += 1;
-    const schoolName = registration.school.trim() || 'Unspecified School';
-    const schoolKey = schoolName.toLocaleLowerCase();
-    const school = district.schools.find((item) => item.key === schoolKey);
-    if (school) school.value += 1;
-    else district.schools.push({ key: schoolKey, name: schoolName, value: 1 });
-  });
   const registrationBreakdownRows = selectedRegistrationBreakdown?.type === 'division'
     ? (() => {
       const districts = groups.reduce((rows, group) => {
