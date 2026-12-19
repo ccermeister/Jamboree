@@ -1554,36 +1554,31 @@ export default function App() {
       };
     })
     .filter((section) => section.count > 0);
-  const divisionBreakdown = groups.reduce((divisions, group) => {
-    const divisionName = group.division.trim() || 'Unspecified Division';
+  const divisionBreakdown = participants.reduce((divisions, participant) => {
+    const divisionName = participant.division?.trim() || 'Unspecified Division';
     const division = divisions.find((item) => item.name.toLocaleLowerCase() === divisionName.toLocaleLowerCase());
-    const count = participants.filter((participant) => participant.groupId === group.id).length;
-    if (division) division.value += count;
-    else divisions.push({ name: divisionName, value: count });
+    if (division) division.value += 1;
+    else divisions.push({ name: divisionName, value: 1 });
     return divisions;
   }, []).filter((division) => division.value > 0);
-  const districtBreakdown = groups.reduce((districts, group) => {
-    const divisionName = group.division.trim() || 'Unspecified Division';
-    const districtName = group.district.trim() || 'Unspecified District';
+  const districtBreakdown = participants.reduce((districts, participant) => {
+    const divisionName = participant.division?.trim() || 'Unspecified Division';
+    const districtName = participant.district?.trim() || 'Unspecified District';
     const name = `${districtName} (${divisionName})`;
-    const district = districts.find((item) =>
+    let district = districts.find((item) =>
       item.division.toLocaleLowerCase() === divisionName.toLocaleLowerCase() &&
       item.district.toLocaleLowerCase() === districtName.toLocaleLowerCase()
     );
-    const groupParticipants = participants.filter((participant) => participant.groupId === group.id);
-    let districtRow = district;
-    if (!districtRow) {
-      districtRow = { name, value: 0, division: divisionName, district: districtName, schools: [] };
-      districts.push(districtRow);
+    if (!district) {
+      district = { name, value: 0, division: divisionName, district: districtName, schools: [] };
+      districts.push(district);
     }
-    groupParticipants.forEach((participant) => {
-      districtRow.value += 1;
-      const schoolName = participant.school?.trim() || group.school.trim() || 'Unspecified School';
-      const schoolKey = schoolName.toLocaleLowerCase();
-      const school = districtRow.schools.find((item) => item.key === schoolKey);
-      if (school) school.value += 1;
-      else districtRow.schools.push({ key: schoolKey, name: schoolName, value: 1 });
-    });
+    district.value += 1;
+    const schoolName = participant.school?.trim() || 'Unspecified School';
+    const schoolKey = schoolName.toLocaleLowerCase();
+    const school = district.schools.find((item) => item.key === schoolKey);
+    if (school) school.value += 1;
+    else district.schools.push({ key: schoolKey, name: schoolName, value: 1 });
     return districts;
   }, []).filter((district) => district.value > 0);
   const registrationBreakdownRows = selectedRegistrationBreakdown?.type === 'division'
