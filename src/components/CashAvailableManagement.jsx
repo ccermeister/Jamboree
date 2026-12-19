@@ -10,7 +10,7 @@ export default function CashAvailableManagement({
   verifiedCashAdvanceExpenses,
 }) {
   const cards = [
-    { label: 'Total Jamboree Fund', amount: totalJamboreeFund, sign: '' },
+    { label: 'Total Jamboree/Kid & Kab Fund', amount: totalJamboreeFund, sign: '' },
     { label: 'Cash Advances Released', amount: releasedCashAdvances, sign: '−' },
     { label: 'Returned Cash', amount: returnedCashAdvances, sign: '+' },
     { label: 'Total Funds Available for Jamboree Operations', amount: totalFundsAvailable, sign: '' },
@@ -21,7 +21,7 @@ export default function CashAvailableManagement({
       <header>
         <h2 className="text-xl font-bold text-slate-900">Total Funds Available for Jamboree Operations</h2>
         <p className="mt-1 text-sm text-slate-500">
-          Calculated from the Total Jamboree Fund, less cash advances released, plus returned cash.
+          Calculated from the Total Jamboree/Kid & Kab Fund, less cash advances released, plus returned cash.
           Verified liquidation expenses are included in the release amount and are not deducted twice.
         </p>
       </header>

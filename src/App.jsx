@@ -730,7 +730,9 @@ export default function App() {
     const totalExternalDonationFunds = activeExternalFunds
       .filter((fund) => fund.fundType === 'Donation Funds')
       .reduce((sum, fund) => sum + fund.amount, 0);
-    const totalJamboreeFund = totalExpected + totalDonations + totalExternalDonationFunds + totalCouncilFunds;
+    const palaroRegistrationAmount = palaroRegistrations
+      .reduce((sum, participant) => sum + participant.fee, 0);
+    const totalJamboreeFund = totalExpected + totalDonations + totalExternalDonationFunds + totalCouncilFunds + palaroRegistrationAmount;
     const verifiedCashAdvanceExpenses = cashAdvanceTransactions
       .filter((transaction) => transaction.type === 'Verified Expense')
       .reduce((sum, transaction) => sum + transaction.amount, 0);
@@ -748,8 +750,6 @@ export default function App() {
     const palaroScoutCount = palaroRegistrations
       .filter((participant) => ['Kid Scouts', 'Kab Scouts'].includes(participant.category))
       .length;
-    const palaroRegistrationAmount = palaroRegistrations
-      .reduce((sum, participant) => sum + participant.fee, 0);
     return {
       totalParticipants: participants.length,
       totalScouts,
@@ -2105,7 +2105,8 @@ export default function App() {
                   <div className="text-xs font-semibold text-slate-500 uppercase">Total Released Jamboree/Kid And Kab Fund</div>
                   <div className="text-2xl font-bold text-emerald-800 mt-1">{formatPHP(metrics.totalJamboreeFund)}</div>
                   <div className="mt-2 space-y-1 text-xs text-slate-600">
-                    <div className="flex justify-between gap-2"><span>Registration Amount</span><span className="font-mono">{formatPHP(metrics.totalExpected)}</span></div>
+                    <div className="flex justify-between gap-2"><span>Jamboree Registration Amount</span><span className="font-mono">{formatPHP(metrics.totalExpected)}</span></div>
+                    <div className="flex justify-between gap-2"><span>Kid &amp; Kab Palaro Amount</span><span className="font-mono">{formatPHP(metrics.palaroRegistrationAmount)}</span></div>
                     <div className="flex justify-between gap-2"><span>Donations</span><span className="font-mono">{formatPHP(metrics.totalDonations + metrics.totalExternalDonationFunds)}</span></div>
                     <div className="flex justify-between gap-2"><span>Council Funds</span><span className="font-mono">{formatPHP(metrics.totalCouncilFunds)}</span></div>
                   </div>
@@ -2124,7 +2125,7 @@ export default function App() {
                   <div className="text-xs font-semibold text-slate-500 uppercase">Total Funds Available for Jamboree/KidKab Operations</div>
                   <div className="text-2xl font-bold text-emerald-800 mt-1">{formatPHP(metrics.totalFundsAvailable)}</div>
                   <div className="mt-2 space-y-1 text-xs text-slate-600">
-                    <div className="flex justify-between gap-2"><span>Total Jamboree Fund</span><span className="font-mono">{formatPHP(metrics.totalJamboreeFund)}</span></div>
+                    <div className="flex justify-between gap-2"><span>Total Jamboree/Kid &amp; Kab Fund</span><span className="font-mono">{formatPHP(metrics.totalJamboreeFund)}</span></div>
                     <div className="flex justify-between gap-2 border-t border-slate-100 pt-1"><span>Cash Advances Released</span><span className="font-mono">{metrics.releasedCashAdvances >= metrics.returnedCashAdvances ? '−' : '+'}{formatPHP(Math.abs(metrics.releasedCashAdvances - metrics.returnedCashAdvances))}</span></div>
                     <div className="text-slate-500">Liquidation expenses are included in releases.</div>
                   </div>
